@@ -4,6 +4,9 @@ import { renderWithQuery } from '@/test/queryWrapper';
 import { queryKeys } from '@/lib/queryKeys';
 import Settings from './Settings';
 
+let mockPluggyEnabled = false;
+vi.mock('@/lib/features', () => ({ isPluggyEnabled: () => mockPluggyEnabled }));
+
 const mockGetProfile = vi.fn();
 const mockListBanks = vi.fn();
 const mockUpdateProfile = vi.fn();
@@ -112,7 +115,20 @@ describe('Settings (react-query)', () => {
   });
 });
 
+describe('Settings - Pluggy switch', () => {
+  it('hides the Meu Pluggy section while Pluggy is disabled', async () => {
+    mockPluggyEnabled = false;
+    renderWithQuery(<Settings />);
+    expect(await screen.findByText('Meus Bancos')).toBeTruthy();
+    expect(screen.queryByText(/Meu Pluggy/)).toBeNull();
+  });
+});
+
 describe('Settings - Pluggy sync result', () => {
+  beforeEach(() => {
+    mockPluggyEnabled = true;
+  });
+
   it('tells how many transactions were skipped and linked in the toast and the result box', async () => {
     mockGetProfile.mockResolvedValue({ ...profile, has_pluggy_key: true });
     mockSyncPluggy.mockResolvedValue({

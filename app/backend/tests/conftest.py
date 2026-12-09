@@ -14,6 +14,8 @@ from sqlalchemy.pool import StaticPool
 # deliberately overrides any real key present in the developer's environment.
 TEST_ONLY_ENCRYPTION_KEY = Fernet.generate_key().decode()
 os.environ["PLUGGY_KEY_ENCRYPTION_KEYS"] = TEST_ONLY_ENCRYPTION_KEY
+# The suite keeps exercising the (disabled in production) Pluggy code paths.
+os.environ["PLUGGY_ENABLED"] = "true"
 
 from app.core.database import get_session
 from app.core.security import get_current_user
