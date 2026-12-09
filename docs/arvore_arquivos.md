@@ -99,6 +99,7 @@ financas_app/
 │   │   │       ├── extract_parsers.py          # Parsers de extrato bancário (CSV e OFX via defusedxml; UnsafeOfxError é um ValidationError)
 │   │   │       ├── limit_alert_service.py      # LimitAlertService: avalia limites (evaluate_limits só faz flush, _evaluate_credit_card), send_alert_emails; trigger_limit_evaluation (commit próprio e só então e-mails) e evaluate_all_users_current_month (disparos pós-commit/job)
 │   │   │       ├── email_service.py            # Envio de e-mails via Resend API (opt-in EMAIL_ALERTS_ENABLED; best-effort, nunca levanta)
+│   │   │       ├── investment_valuation.py     # Motor de valorização da carteira (puro): CDI/IPCA/prefixado, cotações B3/Tesouro, IR regressivo, vencimento, encerrado, caixa e dinheiro novo
 │   │   │       └── limit_alert_job.py          # Job periódico de avaliação de limites (run_evaluation_once, _job_loop, start/stop) — roda no lifespan
 │   │   │
 │   │   ├── tests/                              # Suite de testes (pytest + pytest-asyncio)
@@ -139,6 +140,7 @@ financas_app/
 │   │   │   ├── test_category_service.py        # CategoryService: nada comitado antes do UoW, rollback desfaz, cache invalidado após commit, isolamento entre usuários, 409 em nome duplicado
 │   │   │   ├── test_limits_service.py          # LimitsService: bulk com item falhando isolado por savepoint (sem vazar texto), rollback, isolamento entre usuários, projeção do risk-check
 │   │   │   ├── test_goal_service.py            # GoalService: nada comitado antes do UoW, rollback desfaz a categoria "Metas", 409 em nome duplicado, isolamento entre usuários, concluir/reativar
+│   │   │   ├── test_investment_valuation.py    # Motor de valorização: fator CDI, prefixado (252), IPCA pro rata, preço médio e cotação, IR, vencimento (CDB e Tesouro), encerrado, caixa
 │   │   │   ├── test_shopping_service.py        # ShoppingService: nada comitado antes do UoW, rollback, isolamento entre usuários, completed_at ao marcar, rollover do mês
 │   │   │   ├── test_settings_service.py        # SettingsService: rollback, bancos isolados por usuário, chave Pluggy cifrada/removida, assign_random_banks só com os bancos do usuário
 │   │   │   ├── test_validation_findings.py # Regressões da validação PF/PJ de 2026-11-17: categoria por nome na natureza, renomear por natureza, meta com aporte 409, renovar só com can_renew, edição da recorrente propaga do mês corrente

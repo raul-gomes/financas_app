@@ -303,6 +303,22 @@ Descrevem lacunas; o código atual não decide por elas.
 
 ---
 
+### 3.9 Carteira de investimentos (valorização)
+
+Plano e decisões do dono em `docs/plano_investimentos.md`; motor em `app/services/investment_valuation.py`.
+
+- **CDB/LCI/LCA:** cada aporte rende do dia seguinte até o dia avaliado; resgate sai pelo valor do dia.
+  `% do CDI` = produto de `(1 + CDI_dia% × percentual%)` (BCB SGS 12); `Prefixado` = `(1 + taxa)^(dias úteis/252)`;
+  `IPCA +` = IPCA mensal (SGS 433) pro rata por dias corridos × taxa real em dias úteis. Dias úteis = dias com CDI
+  publicado (sem dado, estimados por dias corridos × 252/365). Sem índice, o valor fica no custo.
+- **B3 e Tesouro:** quantidade × última cotação até o dia (preço médio só com aportes); sem cotação, o último preço pago.
+- **IR estimado:** só renda fixa, tabela regressiva pelo prazo desde o primeiro aporte (22,5% até 180 dias, 20% até
+  360, 17,5% até 720, 15% acima); LCI/LCA isentas. Arredondamento de dinheiro: centavos, meio para cima.
+- **Vencimento:** passou a data, é lançado o resgate automático com o líquido estimado (CDB/LCI/LCA pelo índice;
+  Tesouro pela cotação) e o ativo **encerra**. Também encerra no resgate "Tudo" e quando a última unidade é vendida.
+- **Caixa por instituição:** resgates entram; aportes "do caixa" saem; depósitos, retiradas e ajustes (o ajuste grava a
+  diferença para o saldo informado). **Dinheiro novo** = aportes de fora + depósitos − retiradas (ajuste não conta).
+
 ## 4. Fluxos de Dados Principais
 
 ```
