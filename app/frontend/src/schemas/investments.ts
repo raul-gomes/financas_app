@@ -122,6 +122,8 @@ export const investmentMovementSchema = z.object({
   source: moneySourceSchema.nullable(),
   /** True for the redemption the midnight job posts on the maturity date. */
   automatic: z.boolean(),
+  /** Redemption of everything ("Tudo"): the asset closed with it. */
+  closes: z.boolean(),
   date: isoDay,
   quantity: z.number().nullable(),
   unit_price: z.number().nullable(),

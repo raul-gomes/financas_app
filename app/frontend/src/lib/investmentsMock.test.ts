@@ -185,4 +185,15 @@ describe('investments mock', () => {
     const redemptions = mock.movements({ institution: null, kind: 'redemption', period: 'all', cursor: null, limit: 50 });
     expect(redemptions.items.map((m) => m.kind).sort()).toEqual(['maturity', 'redemption', 'redemption']);
   });
+
+  it('closes a CDB redeemed in full ("Tudo") and sends the value to its cash', () => {
+    const mock = createInvestmentsMock();
+    const nubankBefore = mock.overview(null, 'all').cash.by_bank.find((b) => b.bank_code === '260')?.amount ?? 0;
+    const cdb = mock.assetDetail(1).asset;
+    mock.addMovement(1, { kind: 'redemption', source: null, date: '2026-12-08', quantity: null, unit_price: null, amount: cdb.net_estimated, redeem_all: true });
+    const after = mock.overview(null, 'all');
+    expect(after.closed_assets.map((a) => a.id)).toContain(1);
+    expect(after.assets.map((a) => a.id)).not.toContain(1);
+    expect(after.cash.by_bank.find((b) => b.bank_code === '260')!.amount).toBeCloseTo(nubankBefore + cdb.net_estimated, 2);
+  });
 });

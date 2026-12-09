@@ -42,6 +42,8 @@ export interface MovementInput {
   quantity: number | null;
   unit_price: number | null;
   amount: number | null;
+  /** Redemption of everything: the position closes (moves to "Encerrados"). Default false. */
+  redeem_all?: boolean;
 }
 
 /** New asset with its first contribution (`POST /investments/assets`). */

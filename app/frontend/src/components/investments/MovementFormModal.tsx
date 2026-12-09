@@ -12,6 +12,7 @@ import {
   MOVEMENT_KIND_LABELS,
   emptyMovementForm,
   isMarketKind,
+  redeemAllValues,
   validateMovementForm,
   type FormErrors,
   type MovementFormField,
@@ -65,9 +66,22 @@ export function MovementFormModal({ open, onOpenChange, asset, initialKind, cash
   }, [open, initialKind, asset.last_price, cashAvailable]);
 
   function set<F extends MovementFormField>(field: F, value: MovementFormValues[F]) {
-    setValues((current) => ({ ...current, [field]: value }));
+    // Typing a quantity or amount by hand makes it a partial redemption again.
+    const manual = field === 'quantity' || field === 'amount' || field === 'kind';
+    setValues((current) => ({ ...current, [field]: value, ...(manual ? { redeem_all: false } : {}) }));
     setErrors((current) => ({ ...current, [field]: undefined }));
   }
+
+  function redeemAll() {
+    setValues((current) => redeemAllValues(current, asset));
+    setErrors({});
+  }
+
+  const redeemAllButton = values.kind === 'redemption' && (
+    <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={redeemAll}>
+      Tudo
+    </Button>
+  );
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -138,7 +152,10 @@ export function MovementFormModal({ open, onOpenChange, asset, initialKind, cash
         {market ? (
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="movement-quantity">Quantidade</Label>
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="movement-quantity">Quantidade</Label>
+                {redeemAllButton}
+              </div>
               <Input
                 id="movement-quantity"
                 inputMode="decimal"
@@ -159,10 +176,19 @@ export function MovementFormModal({ open, onOpenChange, asset, initialKind, cash
           </div>
         ) : (
           <div className="space-y-1.5">
-            <Label htmlFor="movement-amount">Valor</Label>
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="movement-amount">Valor</Label>
+              {redeemAllButton}
+            </div>
             <CurrencyInput id="movement-amount" value={values.amount} onChange={(value) => set('amount', value)} />
             {error('amount')}
           </div>
+        )}
+        {values.redeem_all && (
+          <p role="status" className="rounded-md bg-warning/10 px-3 py-2 text-xs text-foreground">
+            Resgate de tudo: o investimento será encerrado e vai para "Encerrados"; o valor entra no caixa de{' '}
+            {asset.bank_name}.
+          </p>
         )}
       </form>
     </ResponsiveModal>

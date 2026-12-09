@@ -148,6 +148,8 @@ export type FormErrors<F extends string> = Partial<Record<F, string>>;
 export interface MovementFormValues {
   kind: MovementKind;
   source: MoneySource;
+  /** Set by the "Tudo" button; typing a quantity or amount by hand clears it. */
+  redeem_all: boolean;
   date: string;
   quantity: string;
   unit_price: string;
@@ -181,7 +183,15 @@ export function emptyAssetForm(today: Date): AssetFormValues {
 
 /** Blank movement form: a contribution today. */
 export function emptyMovementForm(today: Date): MovementFormValues {
-  return { kind: 'contribution', source: 'external', date: formatBrDay(today), quantity: '', unit_price: '', amount: '' };
+  return {
+    kind: 'contribution',
+    source: 'external',
+    redeem_all: false,
+    date: formatBrDay(today),
+    quantity: '',
+    unit_price: '',
+    amount: '',
+  };
 }
 
 const MSG_REQUIRED = 'Obrigatório';
@@ -375,7 +385,20 @@ export function validateMovementForm(
 
   if (Object.keys(errors).length > 0) return { errors, payload: null };
   const source = values.kind === 'contribution' ? values.source : null;
-  return { errors, payload: { kind: values.kind, source, date: date.iso, ...movement } };
+  const redeemAll = values.kind === 'redemption' && values.redeem_all;
+  return { errors, payload: { kind: values.kind, source, date: date.iso, ...movement, redeem_all: redeemAll } };
+}
+
+/**
+ * "Tudo" in the redemption form: every unit at the current price (B3/Tesouro) or the net
+ * estimated value (CDB/LCI/LCA, what reaches the cash after income tax). The asset closes.
+ */
+export function redeemAllValues(values: MovementFormValues, asset: InvestmentAsset): MovementFormValues {
+  if (isMarketKind(asset.kind)) {
+    const price = asset.last_price ?? asset.average_price ?? 0;
+    return { ...values, quantity: String(asset.quantity ?? 0), unit_price: String(price), redeem_all: true };
+  }
+  return { ...values, amount: String(asset.net_estimated), redeem_all: true };
 }
 
 /** Strings typed in the cash modal. */

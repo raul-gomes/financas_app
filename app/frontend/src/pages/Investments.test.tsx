@@ -155,4 +155,16 @@ describe('Investments page', () => {
     fireEvent.click(within(form).getByRole('button', { name: 'Salvar' }));
     expect(await within(form).findByText('Escolha a instituição')).toBeInTheDocument();
   });
+
+  it('redeems everything with the Tudo button and closes the asset', async () => {
+    renderWithQuery(<Investments />);
+    fireEvent.click(await screen.findByText('PETR4'));
+    fireEvent.click(await within(await screen.findByRole('dialog')).findByRole('button', { name: /Resgatar/ }));
+    const form = await screen.findByRole('dialog', { name: /Resgate · Petrobras PN/ });
+    fireEvent.click(within(form).getByRole('button', { name: 'Tudo' }));
+    expect(within(form).getByLabelText('Quantidade')).toHaveValue('200');
+    expect(within(form).getByRole('status')).toHaveTextContent(/será encerrado/);
+    fireEvent.click(within(form).getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(mock.overview(null, 'all').closed_assets.map((a) => a.id)).toContain(7));
+  });
 });

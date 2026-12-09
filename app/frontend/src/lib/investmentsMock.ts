@@ -188,12 +188,12 @@ function priceAt(asset: StoredAsset, day: string, movements: InvestmentMovement[
 }
 
 /**
- * Day the asset closed: the automatic maturity redemption, or the movement that sold the last
+ * Day the asset closed: the automatic maturity redemption, a "Tudo" redemption, or the movement that sold the last
  * unit of a market asset. Null while active.
  */
 function closedAt(asset: StoredAsset): string | null {
-  const maturity = asset.movements.find((m) => m.automatic);
-  if (maturity) return maturity.date;
+  const closing = asset.movements.find((m) => m.automatic || m.closes);
+  if (closing) return closing.date;
   if (!isMarketKind(asset.kind)) return null;
   const movements = movementsUntil(asset, MOCK_AS_OF);
   if (movements.length === 0 || position(movements).quantity > EPSILON) return null;
@@ -205,7 +205,7 @@ function fixedValueAt(asset: StoredAsset, day: string): { invested: number; gros
   const yearly = annualRate(asset.indexer ?? 'prefixed', asset.rate ?? 0);
   let invested = 0;
   let gross = 0;
-  for (const m of movementsUntil(asset, day).filter((x) => !x.automatic)) {
+  for (const m of movementsUntil(asset, day).filter((x) => !x.automatic && !x.closes)) {
     const sign = m.kind === 'contribution' ? 1 : -1;
     const growth = (1 + yearly) ** (Math.max(0, dayNumber(day) - dayNumber(m.date)) / DAYS_PER_YEAR);
     invested += sign * m.amount;
@@ -249,6 +249,7 @@ function settleMaturity(asset: StoredAsset, nextId: () => number): void {
     kind: 'redemption',
     source: null,
     automatic: true,
+    closes: true,
     date: asset.maturity_date,
     quantity: null,
     unit_price: null,
@@ -338,6 +339,7 @@ function movementFromInput(id: number, input: MovementInput): InvestmentMovement
     kind: input.kind,
     source: input.kind === 'contribution' ? input.source ?? 'external' : null,
     automatic: false,
+    closes: input.kind === 'redemption' && input.redeem_all === true,
     date: input.date,
     quantity: input.quantity,
     unit_price: input.unit_price,

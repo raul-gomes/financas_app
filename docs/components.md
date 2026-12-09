@@ -564,6 +564,9 @@ Tela da carteira (plano em `docs/plano_investimentos.md`). **Por ora sobre dados
   aberto por baixo do `CashMovementModal` (mesmo motivo do detalhe do ativo).
 - `CashMovementModal` — depositar, retirar (até o caixa da instituição) ou ajustar (campo "Saldo correto"; o backend
   grava a diferença); validação em `validateCashForm`.
+- **Resgatar tudo**: no `MovementFormModal` de resgate, o botão "Tudo" preenche toda a quantidade na cotação atual
+  (B3/Tesouro) ou o líquido estimado (CDB/LCI/LCA) e marca `redeem_all`: o ativo encerra e o valor vai para o caixa.
+  Digitar quantidade ou valor à mão volta a ser resgate parcial.
 - `MaturityAmountModal` — edita o valor do resgate automático do vencimento (o que de fato caiu na conta).
 - **Encerrados**: `AssetTabs` ganhou a terceira aba (vencidos e vendidos por completo) com "Encerrado em", aplicado,
   devolvido, ganho realizado e IR; o `AssetDetailModal` de um encerrado mostra o resultado e esconde Aportar/Resgatar.

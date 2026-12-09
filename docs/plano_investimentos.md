@@ -23,6 +23,7 @@
 | Acesso | **Só admin** por enquanto (como as outras implementações em andamento). |
 | Vencimento | A rotina da meia-noite lança sozinha o **resgate no vencimento** com o valor **líquido estimado** (bruto − IR; LCI/LCA isentas), editável depois. O ativo vira **Encerrado**: sai do patrimônio aplicado, mas fica com aportes, resgate e resultado na aba **Encerrados** (2026-12-09). Vender tudo de um ativo da B3 também encerra. |
 | Caixa | Dinheiro que voltou e ainda não foi reaplicado. Guardado **por instituição**, mostrado como **um cartão só** ("Caixa"); clicar abre o saldo banco a banco. Resgates (manuais ou no vencimento) entram no caixa da instituição do ativo. Movimentos próprios: **depositar**, **retirar** e **ajustar saldo**. Entra no **patrimônio** e no gráfico; sem rendimento por enquanto (2026-12-09). |
+| Resgatar tudo | Botão **"Tudo"** no resgate: toda a quantidade (B3/Tesouro) ou o líquido estimado (CDB/LCI/LCA); o ativo **encerra** como no vencimento (2026-12-09). |
 | Origem do aporte | O aporte pergunta **"De onde vem o dinheiro?"**: do **caixa** da instituição (baixa o caixa; não pode passar do saldo) ou **dinheiro novo**. Vem marcado "caixa" quando há saldo (2026-12-09). |
 | Cartões do histórico | **Aportes** (total aportado no filtro) e **Caixa** (saldo atual, clicável), no lugar de aportado/resgatado/líquido (2026-12-09). |
 

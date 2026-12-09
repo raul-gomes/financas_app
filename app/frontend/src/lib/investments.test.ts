@@ -8,6 +8,7 @@ import {
   isMarketKind,
   validateAssetForm,
   emptyCashForm,
+  redeemAllValues,
   validateAssetUpdate,
   validateCashForm,
   validateMovementForm,
@@ -174,6 +175,7 @@ describe('validateMovementForm', () => {
       quantity: 10,
       unit_price: 165.5,
       amount: null,
+      redeem_all: false,
     });
   });
 
@@ -285,5 +287,31 @@ describe('validateCashForm', () => {
   it('requires the institution and a positive amount', () => {
     const result = validateCashForm(emptyCashForm(TODAY), cash, TODAY);
     expect(Object.keys(result.errors).sort()).toEqual(['amount', 'bank_code']);
+  });
+});
+
+describe('redeem everything', () => {
+  it('fills every unit at the current price for a B3 asset and closes the position', () => {
+    const values = redeemAllValues({ ...emptyMovementForm(TODAY), kind: 'redemption' }, asset());
+    expect(values).toMatchObject({ quantity: '100', unit_price: '166.3', redeem_all: true });
+    const result = validateMovementForm(values, asset(), TODAY, 0);
+    expect(result.payload).toMatchObject({ kind: 'redemption', quantity: 100, redeem_all: true });
+  });
+
+  it('fills the net estimated value of a CDB', () => {
+    const cdb = asset({ kind: 'cdb', ticker: null, quantity: null, average_price: null, last_price: null, gross: 10840, net_estimated: 10672 });
+    const values = redeemAllValues({ ...emptyMovementForm(TODAY), kind: 'redemption' }, cdb);
+    expect(values).toMatchObject({ amount: '10672', redeem_all: true });
+    expect(validateMovementForm(values, cdb, TODAY, 0).payload).toMatchObject({ amount: 10672, redeem_all: true });
+  });
+
+  it('is a partial redemption when the fields are typed by hand', () => {
+    const result = validateMovementForm(
+      { ...emptyMovementForm(TODAY), kind: 'redemption', quantity: '10', unit_price: '166' },
+      asset(),
+      TODAY,
+      0,
+    );
+    expect(result.payload?.redeem_all).toBe(false);
   });
 });
