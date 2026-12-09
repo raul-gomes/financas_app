@@ -1,0 +1,67 @@
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryKeys } from '@/lib/queryKeys';
+import { InvestmentService } from '@/services/investmentService';
+import type {
+  AssetCreateInput,
+  AssetKind,
+  AssetUpdateInput,
+  MovementInput,
+  PortfolioPeriod,
+} from '@/types/investments';
+
+/**
+ * Portfolio overview for one institution (null = all) and chart window; keeps the previous
+ * answer on screen while a new filter loads.
+ */
+export function usePortfolioOverview(institution: string | null, period: PortfolioPeriod) {
+  return useQuery({
+    queryKey: queryKeys.investments.overview(institution, period),
+    queryFn: () => InvestmentService.getOverview(institution, period),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** One asset with its movements; idle while `id` is null (detail closed). */
+export function useInvestmentAsset(id: number | null) {
+  return useQuery({
+    queryKey: queryKeys.investments.asset(id ?? 0),
+    queryFn: () => InvestmentService.getAsset(id as number),
+    enabled: id !== null,
+  });
+}
+
+/** B3 tickers or Tesouro titles for the new-asset form. */
+export function useAssetLookup(kind: AssetKind, query: string, enabled: boolean) {
+  return useQuery({
+    queryKey: queryKeys.investments.lookup(kind, query),
+    queryFn: () => InvestmentService.lookup(kind, query),
+    enabled,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/**
+ * Asset and movement mutations. Each one refreshes the whole investments domain (overview,
+ * chart and open detail), since one movement changes totals, series and the position.
+ */
+export function useInvestmentMutations() {
+  const queryClient = useQueryClient();
+  const onSuccess = () => queryClient.invalidateQueries({ queryKey: queryKeys.investments.all });
+  return {
+    createAsset: useMutation({ mutationFn: (input: AssetCreateInput) => InvestmentService.createAsset(input), onSuccess }),
+    updateAsset: useMutation({
+      mutationFn: ({ id, input }: { id: number; input: AssetUpdateInput }) => InvestmentService.updateAsset(id, input),
+      onSuccess,
+    }),
+    deleteAsset: useMutation({ mutationFn: (id: number) => InvestmentService.deleteAsset(id), onSuccess }),
+    addMovement: useMutation({
+      mutationFn: ({ id, input }: { id: number; input: MovementInput }) => InvestmentService.addMovement(id, input),
+      onSuccess,
+    }),
+    deleteMovement: useMutation({
+      mutationFn: ({ id, movementId }: { id: number; movementId: number }) =>
+        InvestmentService.deleteMovement(id, movementId),
+      onSuccess,
+    }),
+  };
+}

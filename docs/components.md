@@ -523,3 +523,20 @@ O `ExtratoDialog` (modal que duplicava essa lógica e não era montado em nenhum
 
 `PageHeader` ganhou `hideTitleOnMobile`: esconde ícone, título e descrição abaixo de `md` (a barra superior do app já mostra o título da página) e mantém a `action`; sem `action`, esconde o cabeçalho inteiro.
 Usado em `/investments`, `/configuracoes` e `/recorrentes`; `BankExtract` e `Limits` fazem o mesmo com `max-md:hidden` nos seus `h1`.
+
+### 8.13 Carteira de investimentos (`components/investments/`, `/investments`)
+
+Tela da carteira (plano em `docs/plano_investimentos.md`). **Por ora sobre dados de exemplo**
+(`lib/investmentsMock.ts`, com faixa "Dados de exemplo" na página); o contrato Zod já é o do backend.
+
+- `PortfolioChart` — gráfico de evolução em SVG com escalas do D3 calculadas no React (sem manipular o DOM):
+  área `primary` = valor bruto, linha tracejada `muted-foreground` = aportado. `viewBox` esticado com
+  `vector-effect: non-scaling-stroke`; rótulos dos eixos em HTML (não distorcem). Toque, mouse ou setas
+  escolhem o dia, lido na linha `role="status"` abaixo (padrão do `MonthlyBarsChart`).
+- `PortfolioSummary` — 4 `StatCard` (valor atual, aportado, rendimento com tom `success`/`destructive`, líquido estimado).
+- `AssetList` — seções Renda fixa / Renda variável; cada linha (≥ 56 px) com `BankLogo`, nome, tipo/taxa/quantidade,
+  aportado (desktop), valor e % colorido. Cotação velha mostra "Cotação de dd/mm" em `warning`.
+- `AssetDetailModal`, `AssetFormModal`, `MovementFormModal` — sobre `ResponsiveModal`; instituição pelo `BankSelect`;
+  validação em `lib/investments.ts` (testada). O detalhe **fica aberto por baixo** do aporte/edição: fechar um modal
+  e abrir outro no mesmo clique devolve o foco à lista e o Radix fecha o novo como "clique fora".
+- Filtro por instituição: `ChipGroup` ("Todas" + instituições); período do gráfico: `SegmentedControl` compacto (1M/6M/1A/Tudo).

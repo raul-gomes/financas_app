@@ -76,6 +76,13 @@ export const queryKeys = {
     month: (referenceMonth: string, entityType: string | undefined) =>
       ['shopping', 'month', referenceMonth, entityType ?? 'all'] as const,
   },
+  investments: {
+    all: ['investments'] as const,
+    overview: (institution: string | null, period: string) =>
+      ['investments', 'overview', institution ?? 'all', period] as const,
+    asset: (id: number) => ['investments', 'asset', id] as const,
+    lookup: (kind: string, query: string) => ['investments', 'lookup', kind, query] as const,
+  },
   settings: {
     all: ['settings'] as const,
     profile: () => ['settings', 'profile'] as const,

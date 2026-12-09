@@ -242,8 +242,14 @@ financas_app/
 │       │   │   │   ├── useExtractUpload.ts         # Envio dos arquivos e progresso
 │       │   │   │   └── useExtractConfirmation.ts   # Validação e importação por sessão ou de todas (invalida os dados de lançamentos)
 │       │   │   │
-│       │   │   ├── investments/                # Componentes de investimentos
-│       │   │   │   └── InvestmentTable.tsx       # Tabela de investimentos com CRUD (add/edit/delete)
+│       │   │   ├── investments/                # Carteira de investimentos (docs/plano_investimentos.md)
+│       │   │   │   ├── PortfolioChart.tsx        # Evolução: área do valor bruto x linha tracejada do aportado; toque/mouse/setas leem o dia (+ teste)
+│       │   │   │   ├── PortfolioSummary.tsx      # 4 StatCards: valor atual, aportado, rendimento, líquido estimado
+│       │   │   │   ├── AssetList.tsx             # Ativos agrupados em renda fixa/variável; aviso "Cotação de dd/mm" quando a fonte falhou
+│       │   │   │   ├── AssetDetailModal.tsx      # Detalhe do ativo: valores, movimentos, Aportar/Resgatar/Editar/Excluir
+│       │   │   │   ├── AssetFormModal.tsx        # Novo investimento (tipo, instituição, código/título ou indexador, primeiro aporte) e edição
+│       │   │   │   ├── MovementFormModal.tsx     # Aporte/resgate: quantidade x preço (B3/Tesouro) ou valor (CDB/LCI/LCA)
+│       │   │   │   └── InvestmentTable.tsx       # LEGADO sem uso (modelo antigo `Investment`); remover junto com os diálogos antigos
 │       │   │   │
 │       │   │   ├── brand/                      # Marca
 │       │   │   │   ├── Logo.tsx                  # Logo Placo (marca "P" + barras, cores só por tokens; props size, showWordmark; aria-label)
@@ -318,7 +324,7 @@ financas_app/
 │       │   │   ├── Financial.tsx               # Página financeira: dashboard + transações + sidebar
 │       │   │   ├── Financial.test.tsx          # Testes da página (altura, queries por bloco, PF/PJ, geração de recorrentes antes dos dados, virada de mês, exclusão recarrega)
 │       │   │   ├── Settings.test.tsx           # Testes das Configurações (perfil/bancos em cache, remover banco, salvar nome, toast de erro)
-│       │   │   ├── Investments.tsx             # Página de investimentos (placeholder)
+│       │   │   ├── Investments.tsx             # Carteira (admin): filtro por instituição, KPIs, gráfico por período, ativos e modais; por ora sobre o mock (+ Investments.test.tsx)
 │       │   │   ├── Limits.tsx                  # Página de limites: tabs por role no desktop; chips (Categorias/Recorrentes/Metas/Compras) + PF/PJ segmentado no mobile
 │       │   │   ├── Limits.test.tsx             # Testes das abas por role (user: sem Metas/Compras)
 │       │   │   ├── RecurrentBills.tsx          # Página de contas recorrentes: filtro Ambos/PF/PJ, lista (react-query) + CRUD que invalida contas e lançamentos (+ RecurrentBills.test.tsx)
@@ -334,6 +340,7 @@ financas_app/
 │       │   ├── services/                       # Camada de chamadas à API
 │       │   │   ├── financialService.ts          # Transações, dashboard, categorias, limites (getLimits/saveLimits/getLimitsWithSpending)
 │       │   │   ├── overviewService.ts            # Dashboard geral (OverviewDashboard) — GET /dashboard/overview
+│       │   │   ├── investmentService.ts          # Carteira: overview, ativo, CRUD de ativos e movimentos, lookup. TEMPORÁRIO: responde pelo mock (lib/investmentsMock) já validado pelo Zod
 │       │   │   ├── recurringAccountService.ts   # Contas recorrentes
 │       │   │   ├── goalsService.ts              # Metas financeiras; GoalDeleteRefusedError quando o servidor recusa excluir (409)
 │       │   │   ├── shoppingService.ts           # Lista de compras
@@ -346,6 +353,7 @@ financas_app/
 │       │   ├── schemas/                        # Schemas Zod do contrato da API (espelham app/backend/app/schemas/); fonte dos tipos de resposta
 │       │   │   ├── financial.ts                # Transações, extrato, rendimento anual, categorias, duplicatas, limites
 │       │   │   ├── overview.ts                 # OverviewResponse
+│       │   │   ├── investments.ts              # Carteira: overview (totais, série, instituições, ativos), detalhe com movimentos, lookup; tipos de ativo, indexadores, períodos
 │       │   │   ├── recurringAccount.ts         # ContaRecorrenteResponse, GenerateResponse
 │       │   │   ├── goals.ts                    # MetaResponse, MetaProgresso
 │       │   │   ├── shopping.ts                 # ShoppingItemResponse
@@ -356,6 +364,7 @@ financas_app/
 │       │   ├── types/                          # Tipos TypeScript (respostas da API derivadas dos schemas via z.infer; payloads de envio escritos à mão)
 │       │   │   ├── financial.ts                # Transaction, YearlyData, FinancialSummary, CategoryBreakdown, etc.
 │       │   │   ├── overview.ts                 # OverviewResponse + sub-tipos do dashboard geral
+│       │   │   ├── investments.ts              # PortfolioOverview, InvestmentAsset, InvestmentMovement; payloads AssetCreateInput/AssetUpdateInput/MovementInput
 │       │   │   ├── recurringAccount.ts         # ContaRecorrente, ContaRecorrenteCreate/Update
 │       │   │   ├── goals.ts                    # Meta, MetaCreate, MetaUpdate, MetaProgresso
 │       │   │   ├── shopping.ts                 # ShoppingItem, ShoppingItemCreate/Update
@@ -372,6 +381,7 @@ financas_app/
 │       │   │       ├── useTransactionQueries.ts # useTransactionsInfinite (cursor), useYearInvestments, useTransactionMutations, invalidateTransactionData (+ teste)
 │       │   │       ├── useFinancialQueries.ts   # Extrato do período, rendimento anual, categorias, useCategoryOptions (selects da importação), geração de recorrentes (admin)
 │       │   │       ├── useOverviewQuery.ts      # Overview do mês (GET /dashboard/overview)
+│       │   │       ├── useInvestmentQueries.ts  # usePortfolioOverview, useInvestmentAsset, useAssetLookup, useInvestmentMutations (invalida o domínio inteiro)
 │       │   │       ├── useLimitsQueries.ts      # Limites, gastos do mês, recorrentes, metas, compras + invalidateDomain
 │       │   │       ├── useRecurringQueries.ts   # invalidateRecurringData: atualiza as contas recorrentes e os lançamentos que elas geram/cancelam (+ teste)
 │       │   │       ├── useSettingsQueries.ts    # Perfil, bancos e useAddBank (compartilhados com o extrato)
@@ -403,11 +413,13 @@ financas_app/
 │       │   │       ├── recentMonths.ts             # Janela dos últimos 6 meses a partir dos payloads anuais (+ teste)
 │       │   │       ├── transactionLabels.ts        # Rótulos pt-BR de forma de pagamento, categoria automática e tipo (+ teste)
 │       │   │       ├── reportLoadError.ts          # reportLoadError(toast, "os bancos", erro): log + toast pt-BR para carga em segundo plano que falhou (+ teste)
+│       │   │       ├── investments.ts              # Carteira: rótulos, grupos, describeRate, parseDecimal e validação/payload dos formulários de ativo e movimento (+ teste)
+│       │   │       ├── investmentsMock.ts          # TEMPORÁRIO: API de investimentos em memória e determinística (fechamento 08/12/2026) para validar a tela; apagar quando o backend existir (+ teste)
 │       │       ├── format.test.ts              # Testes unitários da formatação (BRL/USD, datas, %)
 │       │       ├── format.escape.test.ts       # escapeHtml() para tooltips D3
 │       │       ├── supabase.ts                 # Cliente @supabase/supabase-js (VITE_SUPABASE_URL/ANON_KEY)
 │       │       ├── queryClient.ts              # createQueryClient(): defaults (stale 5 min, gc 30 min, retry 1) e log único de erros de query
-│       │       ├── queryKeys.ts                # Fábrica de chaves de cache (transactions, financial, overview, limits, recurring, goals, shopping, settings)
+│       │       ├── queryKeys.ts                # Fábrica de chaves de cache (transactions, financial, overview, limits, recurring, goals, shopping, investments, settings)
 │       │       ├── api.ts                      # apiFetch() — injeta Authorization: Bearer em chamadas /api/* + teste
 │       │       └── api.test.ts                 # Testes do apiFetch (header auth, base URL, headers)
 │       │

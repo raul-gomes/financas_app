@@ -1,0 +1,357 @@
+/**
+ * TEMPORARY typed mock of the investments API (docs/plano_investimentos.md, step 1: the owner
+ * validates layout and data before the backend exists). It answers with the same shapes the
+ * backend will (`schemas/investments.ts`) and keeps state in memory, so creating assets and
+ * movements works on screen until the page is reloaded.
+ *
+ * The valuation here is a deterministic approximation (fixed CDI/IPCA, interpolated prices),
+ * only to make the numbers move like real ones. The real rules (BCB, Tesouro, brapi, IR) live
+ * in the backend. Delete this file when `investmentService` switches to the API.
+ */
+import { assetGroup, hasIndexer, isMarketKind } from '@/lib/investments';
+import type {
+  AssetCreateInput,
+  AssetKind,
+  AssetLookupItem,
+  AssetUpdateInput,
+  Indexer,
+  InvestmentAsset,
+  InvestmentAssetDetail,
+  InvestmentMovement,
+  MovementInput,
+  PortfolioOverview,
+  PortfolioPeriod,
+  PortfolioPoint,
+} from '@/types/investments';
+
+/** Last close the mock pretends the midnight job saw. */
+export const MOCK_AS_OF = '2026-12-08';
+
+/** Annual CDI and IPCA the mock assumes (real values come from the Banco Central). */
+const CDI_ANNUAL = 0.1065;
+const IPCA_ANNUAL = 0.045;
+const DAYS_PER_YEAR = 365;
+const MS_PER_DAY = 86_400_000;
+const PERCENT = 100;
+/** Price wiggle of the interpolated series: amplitude (share of the price) and waves over the holding. */
+const WIGGLE_AMPLITUDE = 0.02;
+const WIGGLE_WAVES = 6;
+const PERIOD_MONTHS: Record<Exclude<PortfolioPeriod, 'all'>, number> = { '1m': 1, '6m': 6, '1y': 12 };
+
+/** Regressive income tax on fixed income gains: [max days held, rate]. */
+const IR_TABLE: readonly [number, number][] = [
+  [180, 0.225],
+  [360, 0.2],
+  [720, 0.175],
+  [Number.POSITIVE_INFINITY, 0.15],
+];
+const IR_EXEMPT: readonly AssetKind[] = ['lci', 'lca'];
+const IR_FIXED_INCOME: readonly AssetKind[] = ['cdb', 'lci', 'lca', 'tesouro'];
+
+const BANK_NAMES: Record<string, string> = {
+  '260': 'Nubank',
+  '102': 'XP Investimentos',
+  '208': 'BTG Pactual',
+  '077': 'Banco Inter',
+};
+
+const LOOKUP: readonly (AssetLookupItem & { quote_date: string })[] = [
+  { ticker: 'HGLG11', name: 'CSHG Logística FII', kind: 'fii', last_price: 166.3, quote_date: MOCK_AS_OF },
+  { ticker: 'MXRF11', name: 'Maxi Renda FII', kind: 'fii', last_price: 9.62, quote_date: MOCK_AS_OF },
+  { ticker: 'PETR4', name: 'Petrobras PN', kind: 'stock', last_price: 38.12, quote_date: MOCK_AS_OF },
+  { ticker: 'VALE3', name: 'Vale ON', kind: 'stock', last_price: 61.85, quote_date: MOCK_AS_OF },
+  { ticker: 'ITUB4', name: 'Itaú Unibanco PN', kind: 'stock', last_price: 37.4, quote_date: MOCK_AS_OF },
+  { ticker: 'IVVB11', name: 'iShares S&P 500', kind: 'etf', last_price: 352.4, quote_date: '2026-12-05' },
+  { ticker: 'BOVA11', name: 'iShares Ibovespa', kind: 'etf', last_price: 128.7, quote_date: MOCK_AS_OF },
+  { ticker: 'AAPL34', name: 'Apple BDR', kind: 'bdr', last_price: 62.15, quote_date: MOCK_AS_OF },
+  { ticker: 'SELIC2029', name: 'Tesouro Selic 2029', kind: 'tesouro', last_price: 16870.2, quote_date: MOCK_AS_OF },
+  { ticker: 'IPCA2035', name: 'Tesouro IPCA+ 2035', kind: 'tesouro', last_price: 2210.55, quote_date: MOCK_AS_OF },
+  { ticker: 'PRE2031', name: 'Tesouro Prefixado 2031', kind: 'tesouro', last_price: 612.3, quote_date: MOCK_AS_OF },
+  {
+    ticker: 'IPCAJ2040',
+    name: 'Tesouro IPCA+ com Juros Semestrais 2040',
+    kind: 'tesouro',
+    last_price: 4280.1,
+    quote_date: MOCK_AS_OF,
+  },
+];
+
+interface StoredAsset extends Omit<AssetCreateInput, 'first_movement'> {
+  id: number;
+  movements: InvestmentMovement[];
+}
+
+const round2 = (value: number) => Math.round(value * PERCENT) / PERCENT;
+
+function dayNumber(iso: string): number {
+  const [y, m, d] = iso.split('-').map(Number);
+  return Date.UTC(y, m - 1, d) / MS_PER_DAY;
+}
+
+function isoFromDayNumber(day: number): string {
+  return new Date(day * MS_PER_DAY).toISOString().slice(0, 10);
+}
+
+function minusMonths(iso: string, months: number): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1 - months, d)).toISOString().slice(0, 10);
+}
+
+function annualRate(indexer: Indexer, rate: number): number {
+  if (indexer === 'cdi') return CDI_ANNUAL * (rate / PERCENT);
+  if (indexer === 'ipca') return (1 + IPCA_ANNUAL) * (1 + rate / PERCENT) - 1;
+  return rate / PERCENT;
+}
+
+function quoteOf(ticker: string | null) {
+  return LOOKUP.find((item) => item.ticker === ticker);
+}
+
+/**
+ * Movements up to `day`, oldest first. On the as-of day every movement counts, including one
+ * typed today (after the last close), so a new contribution shows up in the position at once.
+ */
+function movementsUntil(asset: StoredAsset, day: string): InvestmentMovement[] {
+  return asset.movements
+    .filter((m) => day >= MOCK_AS_OF || m.date <= day)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
+}
+
+/** Units held and average cost (contributions only) up to `day`. */
+function position(movements: InvestmentMovement[]): { quantity: number; averagePrice: number } {
+  let bought = 0;
+  let cost = 0;
+  let quantity = 0;
+  for (const m of movements) {
+    const units = m.quantity ?? 0;
+    if (m.kind === 'contribution') {
+      bought += units;
+      cost += units * (m.unit_price ?? 0);
+      quantity += units;
+    } else {
+      quantity -= units;
+    }
+  }
+  return { quantity, averagePrice: bought > 0 ? cost / bought : 0 };
+}
+
+/** Price of a market asset on `day`: from the first purchase price to the last quote, with a wiggle. */
+function priceAt(asset: StoredAsset, day: string, movements: InvestmentMovement[]): number {
+  const last = quoteOf(asset.ticker)?.last_price ?? movements[movements.length - 1]?.unit_price ?? 0;
+  const first = movements[0];
+  const start = dayNumber(first.date);
+  const span = dayNumber(MOCK_AS_OF) - start;
+  const fraction = span > 0 ? Math.min(1, (dayNumber(day) - start) / span) : 1;
+  const base = first.unit_price ?? last;
+  return base + (last - base) * fraction + last * WIGGLE_AMPLITUDE * Math.sin(fraction * Math.PI * WIGGLE_WAVES);
+}
+
+/** Invested and gross value of one asset on `day` (0 before its first movement). */
+function valueAt(asset: StoredAsset, day: string): { invested: number; gross: number } {
+  const movements = movementsUntil(asset, day);
+  if (movements.length === 0) return { invested: 0, gross: 0 };
+  if (isMarketKind(asset.kind)) {
+    const { quantity, averagePrice } = position(movements);
+    return { invested: round2(quantity * averagePrice), gross: round2(quantity * priceAt(asset, day, movements)) };
+  }
+  const yearly = annualRate(asset.indexer ?? 'prefixed', asset.rate ?? 0);
+  let invested = 0;
+  let gross = 0;
+  for (const m of movements) {
+    const sign = m.kind === 'contribution' ? 1 : -1;
+    const growth = (1 + yearly) ** (Math.max(0, dayNumber(day) - dayNumber(m.date)) / DAYS_PER_YEAR);
+    invested += sign * m.amount;
+    gross += sign * m.amount * growth;
+  }
+  return { invested: round2(invested), gross: round2(Math.max(0, gross)) };
+}
+
+function estimatedTax(asset: StoredAsset, gain: number): number {
+  if (gain <= 0 || !IR_FIXED_INCOME.includes(asset.kind) || IR_EXEMPT.includes(asset.kind)) return 0;
+  const firstDay = movementsUntil(asset, MOCK_AS_OF)[0]?.date ?? MOCK_AS_OF;
+  const held = dayNumber(MOCK_AS_OF) - dayNumber(firstDay);
+  const rate = IR_TABLE.find(([maxDays]) => held <= maxDays)![1];
+  return round2(gain * rate);
+}
+
+function toAsset(stored: StoredAsset): InvestmentAsset {
+  const { invested, gross } = valueAt(stored, MOCK_AS_OF);
+  const gain = round2(gross - invested);
+  const market = isMarketKind(stored.kind);
+  const movements = movementsUntil(stored, MOCK_AS_OF);
+  const { quantity, averagePrice } = position(movements);
+  const quote = quoteOf(stored.ticker);
+  const quoteDate = market ? quote?.quote_date ?? MOCK_AS_OF : MOCK_AS_OF;
+  return {
+    id: stored.id,
+    kind: stored.kind,
+    name: stored.name,
+    ticker: stored.ticker,
+    bank_code: stored.bank_code,
+    bank_name: BANK_NAMES[stored.bank_code] ?? `Banco ${stored.bank_code}`,
+    indexer: stored.indexer,
+    rate: stored.rate,
+    maturity_date: stored.maturity_date,
+    currency: 'BRL',
+    quantity: market ? quantity : null,
+    average_price: market ? round2(averagePrice) : null,
+    last_price: market && movements.length ? round2(priceAt(stored, MOCK_AS_OF, movements)) : null,
+    invested,
+    gross,
+    net_estimated: round2(gross - estimatedTax(stored, gain)),
+    gain,
+    gain_percent: invested > 0 ? round2((gain / invested) * PERCENT) : 0,
+    quote_date: quoteDate,
+    quote_stale: quoteDate < MOCK_AS_OF,
+  };
+}
+
+function movementFromInput(id: number, input: MovementInput): InvestmentMovement {
+  const amount = input.amount ?? round2((input.quantity ?? 0) * (input.unit_price ?? 0));
+  return { id, kind: input.kind, date: input.date, quantity: input.quantity, unit_price: input.unit_price, amount };
+}
+
+/** Assets the screen starts with: every kind, four institutions, one stale quote. */
+function seed(): AssetCreateInput[] {
+  const contribution = (date: string, quantity: number | null, unit_price: number | null, amount: number | null) => ({
+    kind: 'contribution' as const,
+    date,
+    quantity,
+    unit_price,
+    amount,
+  });
+  const fixed = { ticker: null, quantity: null };
+  const market = { indexer: null, rate: null, maturity_date: null };
+  return [
+    { kind: 'cdb', bank_code: '260', name: 'CDB Nubank 110% do CDI', ...fixed, indexer: 'cdi', rate: 110, maturity_date: '2028-03-10', first_movement: contribution('2026-03-10', null, null, 10000) },
+    { kind: 'lci', bank_code: '077', name: 'LCI Inter 92% do CDI', ...fixed, indexer: 'cdi', rate: 92, maturity_date: '2027-06-01', first_movement: contribution('2026-06-01', null, null, 20000) },
+    { kind: 'lca', bank_code: '208', name: 'LCA BTG IPCA + 5,10%', ...fixed, indexer: 'ipca', rate: 5.1, maturity_date: '2028-09-01', first_movement: contribution('2026-09-01', null, null, 8000) },
+    { kind: 'tesouro', bank_code: '102', name: 'Tesouro IPCA+ 2035', ticker: 'IPCA2035', ...market, first_movement: contribution('2026-04-15', 3.2, 2050, null) },
+    { kind: 'tesouro', bank_code: '208', name: 'Tesouro Selic 2029', ticker: 'SELIC2029', ...market, first_movement: contribution('2026-02-02', 0.8, 16100, null) },
+    { kind: 'fii', bank_code: '102', name: 'CSHG Logística FII', ticker: 'HGLG11', ...market, first_movement: contribution('2026-05-20', 100, 160, null) },
+    { kind: 'stock', bank_code: '102', name: 'Petrobras PN', ticker: 'PETR4', ...market, first_movement: contribution('2026-07-01', 200, 36.5, null) },
+    { kind: 'etf', bank_code: '208', name: 'iShares S&P 500', ticker: 'IVVB11', ...market, first_movement: contribution('2026-03-25', 30, 310, null) },
+  ];
+}
+
+/** In-memory investments API. One instance per page load (see `investmentService`). */
+export function createInvestmentsMock() {
+  const assets: StoredAsset[] = [];
+  let nextAssetId = 1;
+  let nextMovementId = 1;
+
+  function find(id: number): StoredAsset {
+    const asset = assets.find((a) => a.id === id);
+    if (!asset) throw new Error(`Investimento ${id} não encontrado`);
+    return asset;
+  }
+
+  function detail(asset: StoredAsset): InvestmentAssetDetail {
+    const movements = [...asset.movements].sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+    return { asset: toAsset(asset), movements };
+  }
+
+  const api = {
+    overview(institution: string | null, period: PortfolioPeriod): PortfolioOverview {
+      const all = assets.map(toAsset);
+      const institutions = [...new Set(all.map((a) => a.bank_code))].map((code) => ({
+        bank_code: code,
+        bank_name: all.find((a) => a.bank_code === code)!.bank_name,
+        gross: round2(all.filter((a) => a.bank_code === code).reduce((total, a) => total + a.gross, 0)),
+      }));
+      const chosen = assets.filter((a) => !institution || a.bank_code === institution);
+      const visible = all.filter((a) => !institution || a.bank_code === institution);
+      const totals = visible.reduce(
+        (acc, a) => ({ invested: acc.invested + a.invested, gross: acc.gross + a.gross, net: acc.net + a.net_estimated }),
+        { invested: 0, gross: 0, net: 0 },
+      );
+      const gain = round2(totals.gross - totals.invested);
+
+      const firstDays = chosen.flatMap((a) => a.movements.map((m) => m.date)).sort();
+      const periodStart = period === 'all' ? firstDays[0] : minusMonths(MOCK_AS_OF, PERIOD_MONTHS[period]);
+      const start = firstDays.length ? Math.max(dayNumber(periodStart), dayNumber(firstDays[0])) : dayNumber(MOCK_AS_OF);
+      const series: PortfolioPoint[] = [];
+      for (let day = start; day <= dayNumber(MOCK_AS_OF); day += 1) {
+        const iso = isoFromDayNumber(day);
+        const values = chosen.map((a) => valueAt(a, iso));
+        series.push({
+          date: iso,
+          invested: round2(values.reduce((t, v) => t + v.invested, 0)),
+          gross: round2(values.reduce((t, v) => t + v.gross, 0)),
+        });
+      }
+
+      return {
+        as_of: MOCK_AS_OF,
+        period,
+        institution,
+        institutions,
+        totals: {
+          invested: round2(totals.invested),
+          gross: round2(totals.gross),
+          net_estimated: round2(totals.net),
+          gain,
+          gain_percent: totals.invested > 0 ? round2((gain / totals.invested) * PERCENT) : 0,
+        },
+        series,
+        assets: visible.sort((a, b) => assetGroup(a.kind).localeCompare(assetGroup(b.kind)) || b.gross - a.gross),
+      };
+    },
+
+    assetDetail(id: number): InvestmentAssetDetail {
+      return detail(find(id));
+    },
+
+    createAsset(input: AssetCreateInput): InvestmentAssetDetail {
+      const { first_movement: first, ...fields } = input;
+      const asset: StoredAsset = {
+        ...fields,
+        indexer: hasIndexer(input.kind) ? input.indexer : null,
+        id: nextAssetId++,
+        movements: [movementFromInput(nextMovementId++, first)],
+      };
+      assets.push(asset);
+      return detail(asset);
+    },
+
+    updateAsset(id: number, input: AssetUpdateInput): InvestmentAssetDetail {
+      const asset = find(id);
+      Object.assign(asset, input);
+      return detail(asset);
+    },
+
+    deleteAsset(id: number): void {
+      assets.splice(assets.indexOf(find(id)), 1);
+    },
+
+    addMovement(id: number, input: MovementInput): InvestmentAssetDetail {
+      const asset = find(id);
+      asset.movements.push(movementFromInput(nextMovementId++, input));
+      return detail(asset);
+    },
+
+    deleteMovement(id: number, movementId: number): InvestmentAssetDetail {
+      const asset = find(id);
+      asset.movements = asset.movements.filter((m) => m.id !== movementId);
+      return detail(asset);
+    },
+
+    lookup(kind: AssetKind, query: string): AssetLookupItem[] {
+      const text = query.trim().toLowerCase();
+      const sameFamily = (item: AssetKind) => (kind === 'tesouro' ? item === 'tesouro' : item !== 'tesouro');
+      return LOOKUP.filter(
+        (item) =>
+          sameFamily(item.kind) &&
+          (!text || item.ticker.toLowerCase().includes(text) || item.name.toLowerCase().includes(text)),
+      ).map(({ ticker, name, kind: itemKind, last_price }) => ({ ticker, name, kind: itemKind, last_price }));
+    },
+  };
+
+  for (const input of seed()) api.createAsset(input);
+  // A partial redemption, so the detail shows both movement kinds.
+  api.addMovement(5, { kind: 'redemption', date: '2026-09-10', quantity: 0.2, unit_price: 16550, amount: null });
+  api.addMovement(1, { kind: 'contribution', date: '2026-08-05', quantity: null, unit_price: null, amount: 2000 });
+  return api;
+}
+
+export type InvestmentsMock = ReturnType<typeof createInvestmentsMock>;
