@@ -19,6 +19,7 @@ from app.services.dashboard_service import DashboardService
 from app.services.export_service import ExportService
 from app.services.extract_service import ExtractService
 from app.services.goal_service import GoalService
+from app.services.investment_service import InvestmentService
 from app.services.limits_service import LimitsService
 from app.services.notification_service import NotificationService
 from app.services.pluggy_sync_service import PluggySyncService
@@ -215,3 +216,19 @@ async def get_export_service(
 ) -> ExportService:
     """Export service (read-only: no unit of work, nothing to commit)."""
     return ExportService(session, current_user)
+
+
+async def get_investment_service(
+    uow: UnitOfWork = Depends(get_unit_of_work, scope="function"),
+    current_user: UserORM = Depends(get_current_user),
+) -> InvestmentService:
+    """Investments service whose writes (and settled maturities) are committed once by the unit of work."""
+    return InvestmentService(uow, current_user)
+
+
+async def get_investment_reader(
+    session: AsyncSession = Depends(get_session),
+    current_user: UserORM = Depends(get_current_user),
+) -> InvestmentService:
+    """Investments service for the read-only routes (overview, detail, history, lookup)."""
+    return InvestmentService(UnitOfWork(session), current_user)

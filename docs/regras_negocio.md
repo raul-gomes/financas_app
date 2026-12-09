@@ -361,6 +361,7 @@ Plano e decisões do dono em `docs/plano_investimentos.md`; motor em `app/servic
 | **Extratos** | `POST /extracts/upload`, `POST /extracts/confirm` |
 | **Categorias** | CRUD `/categories`, `PUT /limits` (bulk) |
 | **Recorrentes** | CRUD `/recurring-accounts`, `POST /{id}/renew` |
+| **Investimentos** (admin) | `GET /investments/overview`, `GET /movements`, `GET /lookup`, `GET/PUT/DELETE /assets/{id}`, `POST /assets`, `POST /assets/{id}/movements`, `PATCH/DELETE /assets/{id}/movements/{mid}`, `POST /cash/movements` |
 | **Metas** | CRUD `/goals`, `PUT /{id}/complete|reactivate`, `GET /progress` |
 | **Compras** | CRUD `/shopping` (GET com rollover p/ meses anteriores) |
 | **Dashboard** | `GET /statement`, `/period-income`, `/expenses-by-category`, `/income-by-category`, `/category-options` |

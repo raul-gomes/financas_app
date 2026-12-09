@@ -85,13 +85,13 @@ DATABASE_URL=postgresql+asyncpg://<usuário>:<senha>@localhost:5436/financas ale
 
 ## Key Backend Structure
 
-- Entry: `app/backend/app/main.py` — FastAPI app with 12 route modules (all thin: HTTP only)
-- Routes: `transactions`, `categories`, `dashboard`, `limits`, `recurring_accounts`, `extract`, `settings`, `goals`, `shopping`, `pluggy`, `export`, `notifications`
+- Entry: `app/backend/app/main.py` — FastAPI app with 13 route modules (all thin: HTTP only)
+- Routes: `transactions`, `categories`, `dashboard`, `limits`, `recurring_accounts`, `extract`, `settings`, `goals`, `shopping`, `pluggy`, `export`, `notifications`, `investments`
 - DB layer: `app/db/` — SQLAlchemy async (PostgreSQL)
-- Models: `app/db/models/` — 7 ORM models
-- Repositories: `app/db/repositories/` — 13 data access classes
+- Models: `app/db/models/` — 8 ORM model files (investments: `investment.py` with 6 tables)
+- Repositories: `app/db/repositories/` — 14 data access classes
 - Schemas: `app/schemas/` — Pydantic DTOs
-- Services: `app/services/` — one use-case service per domain (`transaction_service.py`, `dashboard_service.py`, `category_service.py`, `limits_service.py`, `goal_service.py`, `shopping_service.py`, `recurring_account_service.py`, `settings_service.py`, `extract_service.py`, `pluggy_sync_service.py`, `notification_service.py`, `export_service.py`, `limit_alert_service.py`), Pluggy HTTP client, extract parsers
+- Services: `app/services/` — one use-case service per domain (`transaction_service.py`, `dashboard_service.py`, `category_service.py`, `limits_service.py`, `goal_service.py`, `shopping_service.py`, `recurring_account_service.py`, `settings_service.py`, `extract_service.py`, `pluggy_sync_service.py`, `notification_service.py`, `export_service.py`, `limit_alert_service.py`, `investment_service.py` + the pure `investment_valuation.py` engine), Pluggy HTTP client, extract parsers
 - Unit of work: `app/core/unit_of_work.py`; domain errors + their single HTTP mapping: `app/core/errors.py`; route dependencies: `app/routes/dependencies.py`
 - Config: `app/core/config.py` — loads env via `python-dotenv`
 - Migrations: `app/db/migrations/versions/` — 24 Alembic migrations

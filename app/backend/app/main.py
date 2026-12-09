@@ -13,6 +13,7 @@ from .routes.dashboard_routes import router as dashboard_router
 from .routes.export_routes import router as export_router
 from .routes.extract_routes import router as extract_router
 from .routes.goals_routes import router as goals_router
+from .routes.investments_routes import router as investments_router
 from .routes.limits_routes import router as limits_router
 from .routes.notifications_routes import router as notifications_router
 from .routes.pluggy_routes import router as pluggy_router
@@ -77,6 +78,7 @@ def create_app(environment: str | None = None, cors_origins: list[str] | None = 
     application.include_router(pluggy_router)
     application.include_router(export_router)
     application.include_router(notifications_router)
+    application.include_router(investments_router)
     return application
 
 

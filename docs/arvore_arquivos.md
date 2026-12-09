@@ -28,6 +28,7 @@ financas_app/
 │   │   │   │   │   ├── category.py             # CategoryORM (categorias) + SubcategoryORM (subcategorias) — 1:N
 │   │   │   │   │   ├── transaction.py          # TransactionORM (transacoes) — FKs para category, subcategory, recurring_account
 │   │   │   │   │   ├── recurring_account.py    # RecurringAccountORM (contas recorrentes) — parcelas mensais
+│   │   │   │   │   ├── investment.py           # Carteira: InvestmentAsset/Movement/CashMovement (usuário) e MarketQuote/IndexRate/MarketAsset (mercado), valores Numeric
 │   │   │   │   │   ├── shopping_item.py        # ShoppingItemORM (itens de compra)
 │   │   │   │   │   ├── user.py                 # UserORM (usuarios) — 1:N com user_banks; role ('admin'/'user') desde Etapa 9
 │   │   │   │   │   ├── user_bank.py            # UserBankORM (bancos do usuario)
@@ -42,6 +43,7 @@ financas_app/
 │   │   │   │   │   ├── limits.py               # LimitsRepository: leitura de limites e gastos do mês (a atualização em lote é do LimitsService)
 │   │   │   │   │   ├── recurring_account.py    # ContaRecorrenteRepository: CRUD + geração de parcelas + renovação; edição propaga PROPAGATED_FIELDS e o novo due_day às parcelas do mês corrente em diante (_update_future_transactions) (só flush)
 │   │   │   │   │   ├── goal.py                 # MetaRepository: CRUD metas + cálculo de progresso baseado em transações; excluir meta com lançamentos → ConflictError
+│   │   │   │   │   ├── investment.py           # InvestmentRepository: ativos, movimentos e caixa do usuário (sempre por user_id); cotações, índices e catálogo (públicos, só leitura)
 │   │   │   │   │   ├── shopping.py             # ShoppingRepository: CRUD lista de compras + migração de itens não marcados
 │   │   │   │   │   ├── settings.py             # SettingsRepository: perfil do usuário + gerenciamento de bancos (só flush)
 │   │   │   │   │   ├── limit_alert.py          # LimitAlertRepository: CRUD alertas de limite (create, list_for_user com notificações, mark read/read-all)
@@ -62,6 +64,7 @@ financas_app/
 │   │   │   │   ├── extract_routes.py           # /extracts — upload de extrato CSV/OFX (leitura em blocos, limite 10 MB) + confirmação; só HTTP, parsing/importação no ExtractService
 │   │   │   │   ├── settings_routes.py          # /settings — perfil + bancos + atribuição aleatória; só HTTP, regras no SettingsService
 │   │   │   │   ├── goals_routes.py             # /goals — CRUD metas + progresso (admin); só HTTP, regras no GoalService
+│   │   │   │   ├── investments_routes.py       # /investments — carteira (admin): overview, histórico, lookup, CRUD de ativos e movimentos, caixa; só HTTP, regras no InvestmentService
 │   │   │   │   ├── shopping_routes.py          # /shopping — CRUD lista de compras + migração (admin); só HTTP, regras no ShoppingService
 │   │   │   │   ├── pluggy_routes.py            # /pluggy — integração Open Finance (contas, sincronização, validar chave); só HTTP, regras no PluggySyncService
 │   │   │   │   ├── notifications_routes.py     # /notifications — listar alertas, marcar lido (1 ou todos); só HTTP, regras no NotificationService
@@ -78,6 +81,7 @@ financas_app/
 │   │   │   │   ├── extract.py                  # UploadResponse, ConfirmPayload/Response
 │   │   │   │   ├── settings.py                 # ProfileResponse/Update, BankResponse/Create
 │   │   │   │   ├── goals.py                    # MetaCreate/Update/Response/Progresso
+│   │   │   │   ├── investments.py              # Carteira: AssetCreate/Update, MovementCreate (redeem_all), CashMovementCreate, MaturityAmountUpdate e as respostas da tela (espelham o Zod do frontend)
 │   │   │   │   ├── shopping.py                 # ShoppingItemCreate/Update/Response
 │   │   │   │   └── notifications.py            # NotificationItem (severity/message computados por threshold 80/90/100), NotificationsResponse, MarkReadResponse, CategoryRiskResponse (projeção gasto atual + valor digitado)
 │   │   │   │
@@ -99,6 +103,7 @@ financas_app/
 │   │   │       ├── extract_parsers.py          # Parsers de extrato bancário (CSV e OFX via defusedxml; UnsafeOfxError é um ValidationError)
 │   │   │       ├── limit_alert_service.py      # LimitAlertService: avalia limites (evaluate_limits só faz flush, _evaluate_credit_card), send_alert_emails; trigger_limit_evaluation (commit próprio e só então e-mails) e evaluate_all_users_current_month (disparos pós-commit/job)
 │   │   │       ├── email_service.py            # Envio de e-mails via Resend API (opt-in EMAIL_ALERTS_ENABLED; best-effort, nunca levanta)
+│   │   │       ├── investment_service.py       # InvestmentService: carteira do usuário (overview, detalhe, histórico, lookup, ativos, movimentos, caixa, vencimentos) sobre o motor de valorização
 │   │   │       ├── investment_valuation.py     # Motor de valorização da carteira (puro): CDI/IPCA/prefixado, cotações B3/Tesouro, IR regressivo, vencimento, encerrado, caixa e dinheiro novo
 │   │   │       └── limit_alert_job.py          # Job periódico de avaliação de limites (run_evaluation_once, _job_loop, start/stop) — roda no lifespan
 │   │   │
@@ -156,6 +161,8 @@ financas_app/
 │   │   │   ├── test_transactions_pagination.py # GET /transacoes/paginated: ordem estável (data desc, id desc), cursor, total, filtros, teto de página, isolamento
 │   │   │   ├── test_dashboard_sql_parity.py    # Agregações SQL do dashboard/overview x referência em Python (PF/PJ, 2 usuários) + teto de queries
 │   │   │   ├── test_overview.py                # Dashboard geral (/dashboard/overview): totais, progresso mês, cartão, status limites, parcelas, recorrentes, metas/compras só admin
+│   │   │   ├── test_investment_service.py      # InvestmentService: ticker, CDI guardado, vencimento no caixa, caixa insuficiente, unidades/saldo/Tudo/encerrado, ajuste, histórico paginado, filtros, isolamento, data futura, lookup
+│   │   │   ├── test_investments_routes.py      # /investments: fluxo HTTP, caixa, payload inválido (422), 404, admin-only (403), isolamento e 401
 │   │   │   ├── test_shopping.py                # CRUD lista de compras + rollover (não-comprados p/ mês seguinte) + ordenação
 │   │   │   ├── test_shopping_isolation.py      # Etapa 8: isolamento de itens de compra por usuário (list, update, delete)
 │   │   │   ├── test_schemas.py                 # Validação dos schemas Pydantic
