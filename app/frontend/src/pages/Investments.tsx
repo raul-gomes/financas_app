@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { BarChart3, FlaskConical, Plus, TrendingUp } from 'lucide-react';
+import { FlaskConical, TrendingUp } from 'lucide-react';
+import { ChartAnchors } from '@/components/dashboards/ChartAnchors';
 import { AllocationBars } from '@/components/investments/AllocationBars';
 import { AssetDetailModal } from '@/components/investments/AssetDetailModal';
 import { AssetFormModal } from '@/components/investments/AssetFormModal';
@@ -33,11 +34,20 @@ import type {
 
 /**
  * Investments portfolio (admin only for now), layout "A" chosen by the owner on 2026-12-09
- * (the other prototype variants live on the branch prototype/investments-layout): filters on
- * top, tinted KPI cards, then evolution, allocation and assets in the main column with the
- * contribution history in the side column. Data comes from the typed mock until the backend
+ * (the other prototype variants live on the branch prototype/investments-layout), laid out
+ * like the financial page so both read as one app: filters and section shortcuts on top,
+ * KPI cards and charts in the 3/5 column, the contribution history panel (contributed /
+ * redeemed / net on top) in the 2/5 column. Data comes from the typed mock until the backend
  * exists (docs/plano_investimentos.md).
  */
+/** Section shortcuts, as on the financial page. */
+const ANCHORS = [
+  { id: 'investimentos-ancora-metricas', label: 'Métricas' },
+  { id: 'investimentos-ancora-evolucao', label: 'Evolução' },
+  { id: 'investimentos-ancora-tipo', label: 'Por tipo' },
+  { id: 'investimentos-ancora-ativos', label: 'Meus investimentos' },
+];
+
 const Investments = () => {
   const { toast } = useToast();
   const [institution, setInstitution] = useState<string | null>(null);
@@ -125,26 +135,17 @@ const Investments = () => {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-subtle px-4 py-6 sm:px-6 md:py-8 lg:px-8">
-      <div className="mx-auto max-w-7xl space-y-6">
+    <div className="min-h-screen bg-gradient-subtle">
+      <main className="w-full space-y-6 px-4 py-8 sm:px-6 lg:px-8">
         <p className="flex items-center gap-2 rounded-md border border-dashed border-warning/60 bg-warning/10 px-3 py-2 text-sm text-foreground">
           <FlaskConical className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
           Dados de exemplo para validar a tela: nada aqui é salvo no servidor e tudo volta ao recarregar.
         </p>
 
-        <div className="flex items-center justify-between gap-3">
-          <div className="max-md:hidden">
-            <h1 className="text-2xl font-bold text-foreground">Investimentos</h1>
-            {data && <p className="text-sm text-muted-foreground">Atualizado com o fechamento de {formatDate(data.as_of)}</p>}
-          </div>
-          <Button onClick={openNewAsset} className="max-md:w-full">
-            <Plus className="mr-1 h-4 w-4" />
-            Adicionar
-          </Button>
-        </div>
-
         {overview.isLoading || !data ? (
-          <p className="py-12 text-center text-sm text-muted-foreground">Carregando…</p>
+          <p role="status" className="py-12 text-center text-sm text-muted-foreground">
+            Carregando investimentos...
+          </p>
         ) : (
           <>
             <PortfolioFilters
@@ -155,53 +156,59 @@ const Investments = () => {
               onPeriodChange={setPeriod}
             />
 
-            <PortfolioKpiCards totals={data.totals} />
+            <ChartAnchors items={ANCHORS} />
 
-            <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
-              <div className="min-w-0 space-y-6">
-                <Card className="border-none p-5 shadow-card">
-                  <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold">
-                    <TrendingUp className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
-                    Evolução da carteira
-                  </h2>
+            {/* Same grid as the financial page: dashboard (3/5) and side panel (2/5). */}
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-5 lg:gap-8">
+              <div className="min-w-0 space-y-6 animate-fade-in lg:col-span-3">
+                <PortfolioKpiCards totals={data.totals} />
+
+                <Card id="investimentos-ancora-evolucao" className="scroll-mt-20 border-none p-6 shadow-card">
+                  <div className="mb-3">
+                    <h2 className="text-xl font-semibold text-foreground">Evolução da carteira</h2>
+                    <p className="text-xs text-muted-foreground">Atualizado com o fechamento de {formatDate(data.as_of)}</p>
+                  </div>
                   <PortfolioChart series={data.series} heightClassName="h-56 md:h-72" />
                 </Card>
 
-                <Card className="border-none p-5 shadow-card">
-                  <h2 className="mb-4 flex items-center gap-2 text-lg font-semibold">
-                    <BarChart3 className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
-                    Investido por tipo
-                  </h2>
+                <Card id="investimentos-ancora-tipo" className="scroll-mt-20 border-none p-6 shadow-card">
+                  <h2 className="mb-4 text-xl font-semibold text-foreground">Investido por tipo</h2>
                   <AllocationBars allocation={data.allocation} />
                 </Card>
 
-                <Card className="border-none p-5 shadow-card">
-                  <h2 className="mb-3 text-lg font-semibold">Meus investimentos</h2>
+                <Card id="investimentos-ancora-ativos" className="scroll-mt-20 border-none p-6 shadow-card">
+                  <h2 className="mb-3 text-xl font-semibold text-foreground">Meus investimentos</h2>
                   {data.assets.length === 0 ? (
                     <EmptyState
                       icon={TrendingUp}
                       title="Nenhum investimento aqui"
                       description="Cadastre o primeiro para acompanhar o crescimento."
-                    />
+                    >
+                      <Button size="sm" onClick={openNewAsset}>
+                        Adicionar investimento
+                      </Button>
+                    </EmptyState>
                   ) : (
                     <AssetTabs assets={data.assets} onSelect={setSelectedId} />
                   )}
                 </Card>
               </div>
 
-              {/* Side column: sticks while the main column scrolls; its list scrolls inside. */}
-              <Card className="overflow-hidden border-none shadow-card lg:sticky lg:top-6 lg:flex lg:max-h-[calc(100dvh-3rem)] lg:flex-col lg:self-start">
-                <MovementHistoryPanel
-                  institution={institution}
-                  period={period}
-                  onSelectAsset={setSelectedId}
-                  className="max-h-[32rem] min-h-0 lg:max-h-none lg:flex-1"
-                />
-              </Card>
+              {/* Side panel, like the Extrato Financeiro: stays in view while the dashboard scrolls. */}
+              <div className="flex flex-col animate-slide-up max-lg:h-[80vh] lg:sticky lg:top-6 lg:col-span-2 lg:h-[calc(100vh-3rem)] lg:self-start">
+                <div className="flex h-full min-h-0 flex-col rounded-lg border border-border bg-card shadow-card">
+                  <MovementHistoryPanel
+                    institution={institution}
+                    period={period}
+                    onSelectAsset={setSelectedId}
+                    onNewAsset={openNewAsset}
+                  />
+                </div>
+              </div>
             </div>
           </>
         )}
-      </div>
+      </main>
 
       <AssetFormModal
         open={assetForm.open}

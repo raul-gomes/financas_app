@@ -9,17 +9,22 @@ import { PortfolioKpiCards } from './PortfolioKpiCards';
 const overview = createInvestmentsMock().overview(null, 'all');
 
 describe('PortfolioKpiCards', () => {
-  it('shows the portfolio, the fixed/variable split and the gain', () => {
+  it('shows the four cards of the financial page layout', async () => {
     render(<PortfolioKpiCards totals={overview.totals} />);
-    expect(screen.getByText('Patrimônio investido')).toBeInTheDocument();
-    expect(screen.getByText('Renda fixa')).toBeInTheDocument();
-    expect(screen.getByText(/Renda variável R\$/)).toBeInTheDocument();
-    expect(screen.getByText('Lucro / prejuízo')).toBeInTheDocument();
+    for (const label of ['Patrimônio investido', 'Renda fixa', 'Renda variável', 'Lucro / prejuízo']) {
+      expect(screen.getByText(label)).toBeInTheDocument();
+    }
+    expect(screen.getByText(`Aportado R$ 88.820,00`)).toBeInTheDocument();
+    expect(await screen.findByText('R$ 94.164,24', {}, { timeout: 3000 })).toBeInTheDocument();
   });
 
-  it('marks a loss without a plus sign', () => {
+  it('marks a gain with a plus sign and a loss without it', async () => {
+    const { unmount } = render(<PortfolioKpiCards totals={overview.totals} />);
+    expect(await screen.findByText('+R$ 5.344,24', {}, { timeout: 3000 })).toBeInTheDocument();
+    unmount();
     render(<PortfolioKpiCards totals={{ ...overview.totals, gain: -150, gain_percent: -1.5 }} />);
-    expect(screen.getByText('-R$ 150,00')).toBeInTheDocument();
+    expect(await screen.findByText('-R$ 150,00', {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(screen.getByText(/^-1,50%/)).toHaveClass('text-destructive');
   });
 });
 

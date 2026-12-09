@@ -218,6 +218,7 @@ financas_app/
 │       │   │   │   ├── PaymentKpiCards.test.tsx # Testes dos KPIs (totais, carrossel, detalhe por banco vindo do servidor, parcelas, estouro do limite)
 │       │   │   │   ├── FixedVariableCard.tsx    # Card Gastos Fixos vs Variáveis (extraído do FinancialDashboard)
 │       │   │   │   ├── FinancialMobile.tsx      # /financial abaixo de md: mês no topo, chips de seção, KPIs, gráfico de 6 meses, lançamentos por dia, categorias
+│       │   │   │   ├── BalanceSummary.tsx       # Cartões de entrada/saída + faixa de saldo (Extrato Financeiro e histórico de aportes) (+ teste)
 │       │   │   │   ├── OverviewDashboard.tsx    # Dashboard geral da página inicial: indicadores, progresso mês, cartão (badge "Estourando" e tone 80/100), status limites, parcelas, recorrentes, metas/compras (admin); dados via useOverviewQuery (react-query)
 │       │   │   │   ├── OverviewDashboard.test.tsx # Testes do dashboard geral (render, refetch por entidade, cache ao voltar de filtro, esqueleto/erro, isAdmin, badge cartão estourando)
 │       │   │   │   ├── OverviewMobile.tsx       # Início no mobile (cards do mock): Ambos/PF/PJ, saldo do mês, progresso + cartão, perto do limite, a pagar, parcelas, metas/compras (admin) com "Ver tudo"
@@ -244,7 +245,7 @@ financas_app/
 │       │   │   │
 │       │   │   ├── investments/                # Carteira de investimentos (docs/plano_investimentos.md)
 │       │   │   │   ├── PortfolioChart.tsx        # Evolução: área do valor bruto x linha tracejada do aportado; toque/mouse/setas leem o dia (+ teste)
-│       │   │   │   ├── PortfolioKpiCards.tsx     # 3 cartões coloridos: patrimônio (aportado), renda fixa (renda variável), lucro/prejuízo (líquido estimado)
+│       │   │   │   ├── PortfolioKpiCards.tsx     # 4 cartões no estilo dos PaymentKpiCards: patrimônio, renda fixa, renda variável, lucro/prejuízo
 │       │   │   │   ├── PortfolioFilters.tsx      # Linha de filtros da página: chips de instituição + período (1M/6M/1A/Tudo)
 │       │   │   │   ├── AllocationBars.tsx        # "Investido por tipo": barras horizontais de uma cor, maior primeiro, valor e % na ponta
 │       │   │   │   ├── AssetTabs.tsx             # "Meus investimentos": abas Renda variável/Renda fixa, linhas com qtd/PM/cotação ou taxa; aviso "Cotação de dd/mm"
@@ -252,7 +253,7 @@ financas_app/
 │       │   │   │   ├── AssetDetailModal.tsx      # Detalhe do ativo: valores, movimentos, Aportar/Resgatar/Editar/Excluir
 │       │   │   │   ├── AssetFormModal.tsx        # Novo investimento (tipo, instituição, código/título ou indexador, primeiro aporte) e edição
 │       │   │   │   ├── MovementFormModal.tsx     # Aporte/resgate: quantidade x preço (B3/Tesouro) ou valor (CDB/LCI/LCA)
-│       │   │   │   ├── MovementHistoryPanel.tsx  # Coluna lateral: histórico de aportes e resgates (todos os ativos) em lista compacta, filtro Todos/Aportes/Resgates, totais do filtro, "Carregar mais" (+ teste)
+│       │   │   │   ├── MovementHistoryPanel.tsx  # Painel lateral no formato do Extrato Financeiro: BalanceSummary (aportado/resgatado/líquido) no topo, filtro, "Novo", lista e "Carregar mais" (+ teste)
 │       │   │   │   └── InvestmentTable.tsx       # LEGADO sem uso (modelo antigo `Investment`); remover junto com os diálogos antigos
 │       │   │   │
 │       │   │   ├── brand/                      # Marca
@@ -328,7 +329,7 @@ financas_app/
 │       │   │   ├── Financial.tsx               # Página financeira: dashboard + transações + sidebar
 │       │   │   ├── Financial.test.tsx          # Testes da página (altura, queries por bloco, PF/PJ, geração de recorrentes antes dos dados, virada de mês, exclusão recarrega)
 │       │   │   ├── Settings.test.tsx           # Testes das Configurações (perfil/bancos em cache, remover banco, salvar nome, toast de erro)
-│       │   │   ├── Investments.tsx             # Carteira (admin): filtro por instituição, KPIs, gráfico por período, alocação, abas de ativos, histórico na coluna lateral e modais (layout "A" escolhido; variações na branch prototype/investments-layout); por ora sobre o mock (+ Investments.test.tsx)
+│       │   │   ├── Investments.tsx             # Carteira (admin): filtro por instituição, KPIs, gráfico por período, alocação, abas de ativos, painel de histórico e modais, no mesmo desenho do /financial (layout "A" escolhido; variações na branch prototype/investments-layout); por ora sobre o mock (+ Investments.test.tsx)
 │       │   │   ├── Limits.tsx                  # Página de limites: tabs por role no desktop; chips (Categorias/Recorrentes/Metas/Compras) + PF/PJ segmentado no mobile
 │       │   │   ├── Limits.test.tsx             # Testes das abas por role (user: sem Metas/Compras)
 │       │   │   ├── RecurrentBills.tsx          # Página de contas recorrentes: filtro Ambos/PF/PJ, lista (react-query) + CRUD que invalida contas e lançamentos (+ RecurrentBills.test.tsx)

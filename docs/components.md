@@ -538,12 +538,15 @@ Tela da carteira (plano em `docs/plano_investimentos.md`). **Por ora sobre dados
   `vector-effect: non-scaling-stroke`; rótulos dos eixos em HTML (não distorcem). Toque, mouse ou setas
   escolhem o dia, lido na linha `role="status"` abaixo (padrão do `MonthlyBarsChart`).
 - **Layout (escolhido pelo dono em 2026-12-09, variação "A" do protótipo; as outras ficaram na branch
-  `prototype/investments-layout`):** faixa "Dados de exemplo" → título + "Adicionar" → `PortfolioFilters` (linha
-  única que filtra tudo abaixo) → `PortfolioKpiCards` → grade `lg:[1fr_24rem]`: coluna principal com "Evolução da
-  carteira", "Investido por tipo" e "Meus investimentos"; coluna lateral com o histórico (fixa ao rolar no desktop,
-  lista com rolagem própria; no celular vai para o fim da página).
-- `PortfolioKpiCards` — 3 cartões em `success/10`, `primary/10` e `warning/10` (patrimônio + aportado, renda fixa +
-  renda variável, lucro/prejuízo + % e líquido estimado). Os totais por grupo vêm prontos do backend.
+  `prototype/investments-layout`), no mesmo desenho do `/financial` para as duas telas parecerem um app só:**
+  largura total, sem título (a barra de navegação já diz a tela) → faixa "Dados de exemplo" → `PortfolioFilters`
+  (instituições à esquerda, período onde fica o seletor de datas) → `ChartAnchors` (Métricas · Evolução · Por tipo ·
+  Meus investimentos) → grade `lg:grid-cols-5`: coluna 3/5 com `PortfolioKpiCards` e os cards de gráfico (título
+  `text-xl`, `p-6`), coluna 2/5 com o painel `bg-card rounded-lg shadow-card border` do histórico (fixo ao rolar no
+  desktop, `80vh` no celular).
+- `PortfolioKpiCards` — 4 cartões no estilo exato dos `PaymentKpiCards` (fundo `X/10`, valor `text-xl` bold com
+  `AnimatedNumber`, ícone `/70` à direita, carrossel com snap no celular, 4 colunas a partir de `md`): patrimônio
+  (aportado), renda fixa, renda variável, lucro/prejuízo (% e líquido estimado; tom pelo sinal).
 - `AllocationBars` — "Investido por tipo": barras horizontais de **uma cor** (`chart-accent`), maior primeiro, ponta
   arredondada de 4px, valor e % na ponta; sem legenda (uma série). Grupos e % vêm do backend (`allocation`).
 - `AssetTabs` — abas Renda variável / Renda fixa com contagem; linhas (≥ 64px) com `BankLogo`, código ou nome, selo
@@ -552,7 +555,11 @@ Tela da carteira (plano em `docs/plano_investimentos.md`). **Por ora sobre dados
 - `AssetDetailModal`, `AssetFormModal`, `MovementFormModal` — sobre `ResponsiveModal`; instituição pelo `BankSelect`;
   validação em `lib/investments.ts` (testada). O detalhe **fica aberto por baixo** do aporte/edição: fechar um modal
   e abrir outro no mesmo clique devolve o foco à lista e o Radix fecha o novo como "clique fora".
-- `MovementHistoryPanel` — histórico de aportes e resgates de todos os ativos (contrato `GET /investments/movements`)
-  em lista compacta para a coluna lateral: ícone de entrada/saída, ativo, data · banco, qtd × preço, valor com sinal;
-  filtro Todos/Aportes/Resgates, "Carregar mais" por cursor, rodapé com totais do filtro inteiro; a linha abre o
-  detalhe do ativo. Recebe instituição e período da linha de filtros da página.
+- `MovementHistoryPanel` — painel lateral no formato do Extrato Financeiro: `BalanceSummary` no topo (Aportado /
+  Resgatado / "Líquido no período", totais do filtro inteiro vindos do backend), título "Histórico de aportes" com
+  o filtro Todos/Aportes/Resgates e o botão "Novo" (abre o cadastro de investimento), lista com o mesmo cartão das
+  transações (ícone em caixa colorida, valor `text-lg` colorido, badges de data, banco e qtd × preço) e
+  "Carregar mais" por cursor; a linha abre o detalhe do ativo.
+- `BalanceSummary` (`components/dashboards/BalanceSummary.tsx`) — cartões de entrada (`success`) e saída
+  (`destructive`) + faixa de saldo colorida pelo sinal, com rótulos por parâmetro. Extraído do `TransactionList`
+  (Entradas/Saídas/Balanço Mensal) e usado também no histórico de aportes; mudar aqui muda as duas telas.

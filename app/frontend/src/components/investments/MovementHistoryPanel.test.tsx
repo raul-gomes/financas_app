@@ -22,17 +22,18 @@ beforeEach(() => {
 });
 
 describe('MovementHistoryPanel', () => {
-  it('lists the newest movements with the totals of the whole filter', async () => {
-    renderWithQuery(<MovementHistoryPanel institution={null} period="all" onSelectAsset={vi.fn()} />);
+  it('lists the newest movements with the totals of the whole filter on top', async () => {
+    renderWithQuery(<MovementHistoryPanel institution={null} period="all" onSelectAsset={vi.fn()} onNewAsset={vi.fn()} />);
     const list = await screen.findByRole('list', { name: 'Histórico de aportes e resgates' });
     expect(within(list).getAllByRole('listitem')).toHaveLength(4);
     expect(screen.getByText('10 movimentos')).toBeInTheDocument();
-    expect(screen.getByText('Total aportado')).toBeInTheDocument();
-    expect(within(list).getAllByText(/^[+−]R\$/)).toHaveLength(4);
+    expect(screen.getByText('Aportado')).toBeInTheDocument();
+    expect(screen.getByText('Resgatado')).toBeInTheDocument();
+    expect(screen.getByText(/^Líquido no período: R\$/)).toBeInTheDocument();
   });
 
   it('loads the next page', async () => {
-    renderWithQuery(<MovementHistoryPanel institution={null} period="all" onSelectAsset={vi.fn()} />);
+    renderWithQuery(<MovementHistoryPanel institution={null} period="all" onSelectAsset={vi.fn()} onNewAsset={vi.fn()} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Carregar mais' }));
     const list = screen.getByRole('list', { name: 'Histórico de aportes e resgates' });
     await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(8));
@@ -40,11 +41,18 @@ describe('MovementHistoryPanel', () => {
 
   it('filters by movement kind and opens the asset of a row', async () => {
     const onSelectAsset = vi.fn();
-    renderWithQuery(<MovementHistoryPanel institution={null} period="all" onSelectAsset={onSelectAsset} />);
+    renderWithQuery(<MovementHistoryPanel institution={null} period="all" onSelectAsset={onSelectAsset} onNewAsset={vi.fn()} />);
     await screen.findByRole('list', { name: 'Histórico de aportes e resgates' });
     fireEvent.click(screen.getByRole('radio', { name: 'Resgates' }));
     await waitFor(() => expect(screen.getByText('1 movimento')).toBeInTheDocument());
     fireEvent.click(screen.getAllByRole('button', { name: /Tesouro Selic 2029/ })[0]);
     expect(onSelectAsset).toHaveBeenCalledWith(5);
+  });
+
+  it('opens the new investment form from the panel', async () => {
+    const onNewAsset = vi.fn();
+    renderWithQuery(<MovementHistoryPanel institution={null} period="all" onSelectAsset={vi.fn()} onNewAsset={onNewAsset} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Novo' }));
+    expect(onNewAsset).toHaveBeenCalled();
   });
 });

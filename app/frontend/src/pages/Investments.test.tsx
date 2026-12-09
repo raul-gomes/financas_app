@@ -88,7 +88,7 @@ describe('Investments page', () => {
 
   it('creates a CDB from the new investment form', async () => {
     renderWithQuery(<Investments />);
-    fireEvent.click(await screen.findByRole('button', { name: /Adicionar/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Novo' }));
     const form = await screen.findByRole('dialog', { name: 'Novo investimento' });
     fireEvent.change(within(form).getByLabelText('Instituição'), { target: { value: '260' } });
     fireEvent.change(within(form).getByLabelText('Percentual do CDI (%)'), { target: { value: '120' } });
@@ -102,7 +102,7 @@ describe('Investments page', () => {
 
   it('shows the required-field errors of an empty form', async () => {
     renderWithQuery(<Investments />);
-    fireEvent.click(await screen.findByRole('button', { name: /Adicionar/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Novo' }));
     const form = await screen.findByRole('dialog', { name: 'Novo investimento' });
     fireEvent.click(within(form).getByRole('button', { name: 'Salvar' }));
     expect(await within(form).findByText('Escolha a instituição')).toBeInTheDocument();

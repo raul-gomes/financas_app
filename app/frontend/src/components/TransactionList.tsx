@@ -1,4 +1,5 @@
 // TransactionList.tsx
+import { BalanceSummary } from '@/components/dashboards/BalanceSummary';
 import { useState, useRef } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { formatCurrency } from '@/lib/format';
@@ -98,40 +99,14 @@ export function TransactionList({
 
   return (
     <div className="h-full flex flex-col p-6">
-      {/* Indicadores de Balanço */}
-      <div className="grid grid-cols-2 gap-4 mb-2">
-          <div className="bg-success/10 border border-success/20 rounded-lg p-4">
-            <div className="flex items-center gap-3">
-              <ArrowUpRight className="h-5 w-5 text-success" />
-              <div>
-                <p className="text-sm text-muted-foreground">Entradas</p>
-                <p className="text-lg font-semibold text-success">
-                  <AnimatedNumber value={monthlyBalance.income} withDelay={100} />
-                </p>
-              </div>
-            </div>
-          </div>
-          <div className="bg-destructive/10 border border-destructive/20 rounded-lg p-4">
-            <div className="flex items-center gap-3">
-              <ArrowDownRight className="h-5 w-5 text-destructive" />
-              <div>
-                <p className="text-sm text-muted-foreground">Saídas</p>
-                <p className="text-lg font-semibold text-destructive">
-                  <AnimatedNumber value={monthlyBalance.expenses} withDelay={250} />
-                </p>
-              </div>
-            </div>
-          </div>
-      </div>
-      {/* Balanço Mensal */}
-      <div className={cn(
-        "rounded-lg p-3 mb-4 text-center text-sm font-semibold transition-colors",
-        monthlyBalance.balance >= 0
-          ? "bg-success/5 text-success border border-success/20"
-          : "bg-destructive/5 text-destructive border border-destructive/20"
-      )}>
-        Balanço Mensal: {formatCurrency(monthlyBalance.balance)}
-      </div>
+      <BalanceSummary
+        inLabel="Entradas"
+        inValue={monthlyBalance.income}
+        outLabel="Saídas"
+        outValue={monthlyBalance.expenses}
+        balanceLabel="Balanço Mensal"
+        balance={monthlyBalance.balance}
+      />
 
       {/* Header e Botões */}
       <div className="flex items-center justify-between">
