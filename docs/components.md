@@ -537,17 +537,22 @@ Tela da carteira (plano em `docs/plano_investimentos.md`). **Por ora sobre dados
   perto demais do cinza (ΔE 7,6) para separar as duas séries. `viewBox` esticado com
   `vector-effect: non-scaling-stroke`; rótulos dos eixos em HTML (não distorcem). Toque, mouse ou setas
   escolhem o dia, lido na linha `role="status"` abaixo (padrão do `MonthlyBarsChart`).
-- `PortfolioSummary` — 4 `StatCard` (valor atual, aportado, rendimento com tom `success`/`destructive`, líquido estimado).
-- `AssetList` — seções Renda fixa / Renda variável; cada linha (≥ 56 px) com `BankLogo`, nome, tipo/taxa/quantidade,
-  aportado (desktop), valor e % colorido. Cotação velha mostra "Cotação de dd/mm" em `warning`.
+- **Layout (escolhido pelo dono em 2026-12-09, variação "A" do protótipo; as outras ficaram na branch
+  `prototype/investments-layout`):** faixa "Dados de exemplo" → título + "Adicionar" → `PortfolioFilters` (linha
+  única que filtra tudo abaixo) → `PortfolioKpiCards` → grade `lg:[1fr_24rem]`: coluna principal com "Evolução da
+  carteira", "Investido por tipo" e "Meus investimentos"; coluna lateral com o histórico (fixa ao rolar no desktop,
+  lista com rolagem própria; no celular vai para o fim da página).
+- `PortfolioKpiCards` — 3 cartões em `success/10`, `primary/10` e `warning/10` (patrimônio + aportado, renda fixa +
+  renda variável, lucro/prejuízo + % e líquido estimado). Os totais por grupo vêm prontos do backend.
+- `AllocationBars` — "Investido por tipo": barras horizontais de **uma cor** (`chart-accent`), maior primeiro, ponta
+  arredondada de 4px, valor e % na ponta; sem legenda (uma série). Grupos e % vêm do backend (`allocation`).
+- `AssetTabs` — abas Renda variável / Renda fixa com contagem; linhas (≥ 64px) com `BankLogo`, código ou nome, selo
+  do tipo, qtd · PM · cotação (B3/Tesouro) ou taxa · instituição, valor e ganho colorido; "Cotação de dd/mm" em `warning`.
+- `PortfolioFilters` — `ChipGroup` ("Todas" + instituições; `null` = todas) e `SegmentedControl` do período.
 - `AssetDetailModal`, `AssetFormModal`, `MovementFormModal` — sobre `ResponsiveModal`; instituição pelo `BankSelect`;
   validação em `lib/investments.ts` (testada). O detalhe **fica aberto por baixo** do aporte/edição: fechar um modal
   e abrir outro no mesmo clique devolve o foco à lista e o Radix fecha o novo como "clique fora".
-- Filtro por instituição: `ChipGroup` ("Todas" + instituições); período do gráfico: `SegmentedControl` compacto (1M/6M/1A/Tudo).
-- `MovementHistoryTable` — histórico de aportes e resgates de todos os ativos (contrato `GET /investments/movements`):
-  tabela no desktop, linhas empilhadas no celular, filtro Todos/Aportes/Resgates, totais do filtro inteiro no rodapé,
-  "Carregar mais" por cursor; o nome do ativo abre o detalhe. Recebe instituição e período da linha de filtros da página.
-- **Protótipo de layout (descartável):** `/investments?variant=A|B|C|D` com a barra `PrototypeSwitcher` (só em dev).
-  A = clássico do esqueleto antigo com as correções da dataviz, B = destaque + instituições como filtro ao lado,
-  C = planilha (barra segmentada de alocação, aportes por mês, tabela ordenável), D = layout atual. A variante C usa
-  hex da paleta de referência da dataviz (validada) em vez de tokens: virar token se ela vencer.
+- `MovementHistoryPanel` — histórico de aportes e resgates de todos os ativos (contrato `GET /investments/movements`)
+  em lista compacta para a coluna lateral: ícone de entrada/saída, ativo, data · banco, qtd × preço, valor com sinal;
+  filtro Todos/Aportes/Resgates, "Carregar mais" por cursor, rodapé com totais do filtro inteiro; a linha abre o
+  detalhe do ativo. Recebe instituição e período da linha de filtros da página.

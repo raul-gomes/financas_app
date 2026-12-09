@@ -115,4 +115,20 @@ describe('investments mock', () => {
     expect(half.monthly.map((m) => m.month)).toEqual(['2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12']);
     expect(half.monthly.find((m) => m.month === '2026-10')).toEqual({ month: '2026-10', contributed: 0, redeemed: 0 });
   });
+
+  it('splits the totals in fixed and variable income and ranks the allocation by type', () => {
+    const overview = portfolioOverviewSchema.parse(createInvestmentsMock().overview(null, 'all'));
+    const { totals, allocation } = overview;
+    expect(cents(totals.fixed_income + totals.variable_income)).toBe(cents(totals.gross));
+    expect(allocation.map((a) => a.group)).toEqual(['bank', 'tesouro', 'fii', 'fund', 'stock']);
+    expect(allocation[0].label).toBe('CDB, LCI e LCA');
+    expect(cents(sum(allocation.map((a) => a.value)))).toBe(cents(totals.gross));
+    expect(Math.round(sum(allocation.map((a) => a.share)))).toBe(100);
+  });
+
+  it('leaves empty groups out of the allocation of a filtered institution', () => {
+    const nubank = createInvestmentsMock().overview('260', 'all');
+    expect(nubank.allocation.map((a) => a.group)).toEqual(['bank']);
+    expect(nubank.totals.variable_income).toBe(0);
+  });
 });

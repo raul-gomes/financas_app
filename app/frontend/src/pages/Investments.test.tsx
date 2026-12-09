@@ -2,15 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { renderWithQuery } from '@/test/queryWrapper';
 import { createInvestmentsMock, type InvestmentsMock } from '@/lib/investmentsMock';
-import { MemoryRouter } from 'react-router';
-import InvestmentsPage from './Investments';
-
-// The tests drive the current layout (D); A-C are throwaway prototype variants.
-const Investments = () => (
-  <MemoryRouter initialEntries={['/investments?variant=D']}>
-    <InvestmentsPage />
-  </MemoryRouter>
-);
+import Investments from './Investments';
 
 let mock: InvestmentsMock;
 const mockToast = vi.fn();
@@ -48,11 +40,13 @@ beforeEach(() => {
 });
 
 describe('Investments page', () => {
-  it('shows the totals, the chart and the assets grouped by fixed and variable income', async () => {
+  it('shows the KPIs, the chart, the allocation, the asset tabs and the history', async () => {
     renderWithQuery(<Investments />);
-    expect(await screen.findByText('Valor atual (bruto)')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Renda fixa' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Renda variável' })).toBeInTheDocument();
+    expect(await screen.findByText('Patrimônio investido')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Renda variável (3)' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Renda fixa (5)' })).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Investido por tipo' })).toBeInTheDocument();
+    expect(await screen.findByRole('list', { name: 'Histórico de aportes e resgates' })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: /Evolução da carteira/ })).toBeInTheDocument();
     expect(screen.getByText(/Dados de exemplo/)).toBeInTheDocument();
     expect(screen.getByText(/Cotação de 05\/12\/2026/)).toBeInTheDocument();
@@ -60,15 +54,16 @@ describe('Investments page', () => {
 
   it('filters everything by institution', async () => {
     renderWithQuery(<Investments />);
-    await screen.findAllByText('Petrobras PN');
+    await screen.findByText('PETR4');
     fireEvent.click(screen.getByRole('radio', { name: /Nubank/ }));
+    await waitFor(() => expect(screen.queryByText('PETR4')).not.toBeInTheDocument());
+    expect(screen.getByRole('tab', { name: 'Renda fixa (1)' })).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText('Petrobras PN')).not.toBeInTheDocument());
-    expect(screen.getAllByText('CDB Nubank 110% do CDI').length).toBeGreaterThan(0);
   });
 
   it('opens an asset and registers a contribution', async () => {
     renderWithQuery(<Investments />);
-    fireEvent.click((await screen.findAllByText('Petrobras PN'))[0]);
+    fireEvent.click(await screen.findByText('PETR4'));
     const detail = await screen.findByRole('dialog');
     expect(await within(detail).findByText('Movimentos')).toBeInTheDocument();
     fireEvent.click(within(detail).getByRole('button', { name: /Aportar/ }));
@@ -83,7 +78,7 @@ describe('Investments page', () => {
 
   it('refuses to sell more units than held', async () => {
     renderWithQuery(<Investments />);
-    fireEvent.click((await screen.findAllByText('Petrobras PN'))[0]);
+    fireEvent.click(await screen.findByText('PETR4'));
     fireEvent.click(await within(await screen.findByRole('dialog')).findByRole('button', { name: /Resgatar/ }));
     const form = await screen.findByRole('dialog', { name: /Resgate · Petrobras PN/ });
     fireEvent.change(within(form).getByLabelText('Quantidade'), { target: { value: '500' } });
@@ -93,7 +88,7 @@ describe('Investments page', () => {
 
   it('creates a CDB from the new investment form', async () => {
     renderWithQuery(<Investments />);
-    fireEvent.click(await screen.findByRole('button', { name: /Novo investimento/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Adicionar/ }));
     const form = await screen.findByRole('dialog', { name: 'Novo investimento' });
     fireEvent.change(within(form).getByLabelText('Instituição'), { target: { value: '260' } });
     fireEvent.change(within(form).getByLabelText('Percentual do CDI (%)'), { target: { value: '120' } });
@@ -107,7 +102,7 @@ describe('Investments page', () => {
 
   it('shows the required-field errors of an empty form', async () => {
     renderWithQuery(<Investments />);
-    fireEvent.click(await screen.findByRole('button', { name: /Novo investimento/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Adicionar/ }));
     const form = await screen.findByRole('dialog', { name: 'Novo investimento' });
     fireEvent.click(within(form).getByRole('button', { name: 'Salvar' }));
     expect(await within(form).findByText('Escolha a instituição')).toBeInTheDocument();

@@ -1,24 +1,18 @@
 import { useState } from 'react';
-import { FlaskConical, Plus, TrendingUp } from 'lucide-react';
+import { BarChart3, FlaskConical, Plus, TrendingUp } from 'lucide-react';
+import { AllocationBars } from '@/components/investments/AllocationBars';
 import { AssetDetailModal } from '@/components/investments/AssetDetailModal';
 import { AssetFormModal } from '@/components/investments/AssetFormModal';
-import { AssetList } from '@/components/investments/AssetList';
-import { MovementHistoryTable } from '@/components/investments/MovementHistoryTable';
-import { PrototypeSwitcher } from '@/components/prototype/PrototypeSwitcher';
-import { useVariant } from '@/components/prototype/useVariant';
-import { VARIANT_A_NAME, VariantA } from '@/pages/investments-prototype/VariantA';
-import { VARIANT_B_NAME, VariantB } from '@/pages/investments-prototype/VariantB';
-import { VARIANT_C_NAME, VariantC } from '@/pages/investments-prototype/VariantC';
+import { AssetTabs } from '@/components/investments/AssetTabs';
 import { MovementFormModal } from '@/components/investments/MovementFormModal';
+import { MovementHistoryPanel } from '@/components/investments/MovementHistoryPanel';
 import { PortfolioChart } from '@/components/investments/PortfolioChart';
-import { PortfolioSummary } from '@/components/investments/PortfolioSummary';
+import { PortfolioFilters } from '@/components/investments/PortfolioFilters';
+import { PortfolioKpiCards } from '@/components/investments/PortfolioKpiCards';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { ChipGroup } from '@/components/ui/chip-group';
+import { Card } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { EmptyState } from '@/components/ui/empty-state';
-import { PageHeader } from '@/components/ui/page-header';
-import { SegmentedControl } from '@/components/ui/segmented-control';
 import { useErrorToast } from '@/hooks/queries/useErrorToast';
 import {
   useInvestmentAsset,
@@ -27,8 +21,7 @@ import {
 } from '@/hooks/queries/useInvestmentQueries';
 import { useToast } from '@/hooks/use-toast';
 import { formatDate } from '@/lib/format';
-import { MOVEMENT_KIND_LABELS, PERIOD_LABELS } from '@/lib/investments';
-import { PORTFOLIO_PERIODS } from '@/schemas/investments';
+import { MOVEMENT_KIND_LABELS } from '@/lib/investments';
 import type {
   AssetCreateInput,
   AssetUpdateInput,
@@ -38,28 +31,16 @@ import type {
   PortfolioPeriod,
 } from '@/types/investments';
 
-/** Chip value meaning "every institution". */
-const ALL_INSTITUTIONS = 'all';
-const PERIOD_OPTIONS = PORTFOLIO_PERIODS.map((period) => ({ value: period, label: PERIOD_LABELS[period] }));
-
-// PROTOTYPE: layout variants under ?variant= (A, B, C) plus the current layout (D). Keep only
-// the winner; the rest goes to a throwaway branch (mattpocock prototype skill).
-const VARIANTS = [
-  { key: 'A', name: VARIANT_A_NAME },
-  { key: 'B', name: VARIANT_B_NAME },
-  { key: 'C', name: VARIANT_C_NAME },
-  { key: 'D', name: 'Atual' },
-] as const;
-
 /**
- * Investments portfolio (admin only for now): evolution chart filtered by institution,
- * KPIs, the positions and their contributions/redemptions. Data comes from the typed mock
- * until the backend exists (docs/plano_investimentos.md).
+ * Investments portfolio (admin only for now), layout "A" chosen by the owner on 2026-12-09
+ * (the other prototype variants live on the branch prototype/investments-layout): filters on
+ * top, tinted KPI cards, then evolution, allocation and assets in the main column with the
+ * contribution history in the side column. Data comes from the typed mock until the backend
+ * exists (docs/plano_investimentos.md).
  */
 const Investments = () => {
   const { toast } = useToast();
-  const variant = useVariant(VARIANTS);
-  const [institution, setInstitution] = useState<string>(ALL_INSTITUTIONS);
+  const [institution, setInstitution] = useState<string | null>(null);
   const [period, setPeriod] = useState<PortfolioPeriod>('6m');
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [assetForm, setAssetForm] = useState<{ open: boolean; editing: boolean }>({ open: false, editing: false });
@@ -67,17 +48,14 @@ const Investments = () => {
   const [confirmDeleteAsset, setConfirmDeleteAsset] = useState(false);
   const [movementToDelete, setMovementToDelete] = useState<InvestmentMovement | null>(null);
 
-  const overview = usePortfolioOverview(institution === ALL_INSTITUTIONS ? null : institution, period);
+  const overview = usePortfolioOverview(institution, period);
   const detail = useInvestmentAsset(selectedId);
   const mutations = useInvestmentMutations();
   useErrorToast(overview.isError, 'Não foi possível carregar os investimentos.');
 
   const data = overview.data;
   const selectedAsset = detail.data?.asset ?? null;
-  const institutionOptions = [
-    { value: ALL_INSTITUTIONS, label: 'Todas' },
-    ...(data?.institutions ?? []).map((item) => ({ value: item.bank_code, label: item.bank_name })),
-  ];
+  const openNewAsset = () => setAssetForm({ open: true, editing: false });
 
   function failed(action: string) {
     toast({ title: 'Erro', description: `Não foi possível ${action}.`, variant: 'destructive' });
@@ -148,92 +126,82 @@ const Investments = () => {
 
   return (
     <div className="min-h-screen bg-gradient-subtle px-4 py-6 sm:px-6 md:py-8 lg:px-8">
-      <div className={variant === 'D' ? 'mx-auto max-w-5xl space-y-6' : 'mx-auto max-w-6xl space-y-6'}>
-        {variant === 'D' && (
-        <PageHeader
-          icon={TrendingUp}
-          title="Investimentos"
-          description={data ? `Atualizado com o fechamento de ${formatDate(data.as_of)}` : 'Sua carteira em um só lugar'}
-          hideTitleOnMobile
-          action={
-            <Button onClick={() => setAssetForm({ open: true, editing: false })}>
-              <Plus className="mr-1 h-4 w-4" />
-              Novo investimento
-            </Button>
-          }
-        />
-        )}
-
+      <div className="mx-auto max-w-7xl space-y-6">
         <p className="flex items-center gap-2 rounded-md border border-dashed border-warning/60 bg-warning/10 px-3 py-2 text-sm text-foreground">
           <FlaskConical className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
           Dados de exemplo para validar a tela: nada aqui é salvo no servidor e tudo volta ao recarregar.
         </p>
 
+        <div className="flex items-center justify-between gap-3">
+          <div className="max-md:hidden">
+            <h1 className="text-2xl font-bold text-foreground">Investimentos</h1>
+            {data && <p className="text-sm text-muted-foreground">Atualizado com o fechamento de {formatDate(data.as_of)}</p>}
+          </div>
+          <Button onClick={openNewAsset} className="max-md:w-full">
+            <Plus className="mr-1 h-4 w-4" />
+            Adicionar
+          </Button>
+        </div>
+
         {overview.isLoading || !data ? (
           <p className="py-12 text-center text-sm text-muted-foreground">Carregando…</p>
-        ) : variant !== 'D' ? (
-          (() => {
-            const props = {
-              data,
-              institution,
-              setInstitution,
-              period,
-              setPeriod,
-              onSelectAsset: setSelectedId,
-              onNewAsset: () => setAssetForm({ open: true, editing: false }),
-            };
-            if (variant === 'A') return <VariantA {...props} />;
-            if (variant === 'B') return <VariantB {...props} />;
-            return <VariantC {...props} />;
-          })()
         ) : (
           <>
-            <ChipGroup
-              options={institutionOptions}
-              value={institution}
-              onChange={setInstitution}
-              aria-label="Filtrar por instituição"
-              bleed
-            />
-
-            <PortfolioSummary totals={data.totals} />
-
-            <Card className="border-none shadow-card">
-              <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0 pb-2">
-                <CardTitle className="text-base">Evolução</CardTitle>
-                <SegmentedControl
-                  options={PERIOD_OPTIONS}
-                  value={period}
-                  onChange={setPeriod}
-                  aria-label="Período do gráfico"
-                  size="compact"
-                />
-              </CardHeader>
-              <CardContent>
-                <PortfolioChart series={data.series} />
-              </CardContent>
-            </Card>
-
-            {data.assets.length === 0 ? (
-              <EmptyState
-                icon={TrendingUp}
-                title="Nenhum investimento aqui"
-                description="Cadastre o primeiro para acompanhar o crescimento."
-              />
-            ) : (
-              <AssetList assets={data.assets} onSelect={(asset) => setSelectedId(asset.id)} />
-            )}
-
-            <MovementHistoryTable
-              institution={institution === ALL_INSTITUTIONS ? null : institution}
+            <PortfolioFilters
+              institutions={data.institutions}
+              institution={institution}
+              onInstitutionChange={setInstitution}
               period={period}
-              onSelectAsset={setSelectedId}
+              onPeriodChange={setPeriod}
             />
+
+            <PortfolioKpiCards totals={data.totals} />
+
+            <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
+              <div className="min-w-0 space-y-6">
+                <Card className="border-none p-5 shadow-card">
+                  <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold">
+                    <TrendingUp className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
+                    Evolução da carteira
+                  </h2>
+                  <PortfolioChart series={data.series} heightClassName="h-56 md:h-72" />
+                </Card>
+
+                <Card className="border-none p-5 shadow-card">
+                  <h2 className="mb-4 flex items-center gap-2 text-lg font-semibold">
+                    <BarChart3 className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
+                    Investido por tipo
+                  </h2>
+                  <AllocationBars allocation={data.allocation} />
+                </Card>
+
+                <Card className="border-none p-5 shadow-card">
+                  <h2 className="mb-3 text-lg font-semibold">Meus investimentos</h2>
+                  {data.assets.length === 0 ? (
+                    <EmptyState
+                      icon={TrendingUp}
+                      title="Nenhum investimento aqui"
+                      description="Cadastre o primeiro para acompanhar o crescimento."
+                    />
+                  ) : (
+                    <AssetTabs assets={data.assets} onSelect={setSelectedId} />
+                  )}
+                </Card>
+              </div>
+
+              {/* Side column: sticks while the main column scrolls; its list scrolls inside. */}
+              <Card className="overflow-hidden border-none shadow-card lg:sticky lg:top-6 lg:flex lg:max-h-[calc(100dvh-3rem)] lg:flex-col lg:self-start">
+                <MovementHistoryPanel
+                  institution={institution}
+                  period={period}
+                  onSelectAsset={setSelectedId}
+                  className="max-h-[32rem] min-h-0 lg:max-h-none lg:flex-1"
+                />
+              </Card>
+            </div>
           </>
         )}
       </div>
-
-      <PrototypeSwitcher variants={VARIANTS} />
 
       <AssetFormModal
         open={assetForm.open}

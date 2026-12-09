@@ -50,6 +50,15 @@ const IR_TABLE: readonly [number, number][] = [
 const IR_EXEMPT: readonly AssetKind[] = ['lci', 'lca'];
 const IR_FIXED_INCOME: readonly AssetKind[] = ['cdb', 'lci', 'lca', 'tesouro'];
 
+/** Allocation groups of the "Investido por tipo" bars (the backend owns this grouping). */
+const ALLOCATION: readonly { group: 'bank' | 'tesouro' | 'fii' | 'stock' | 'fund'; label: string; kinds: AssetKind[] }[] = [
+  { group: 'bank', label: 'CDB, LCI e LCA', kinds: ['cdb', 'lci', 'lca'] },
+  { group: 'tesouro', label: 'Tesouro Direto', kinds: ['tesouro'] },
+  { group: 'fii', label: 'FIIs', kinds: ['fii'] },
+  { group: 'stock', label: 'Ações', kinds: ['stock'] },
+  { group: 'fund', label: 'ETFs e BDRs', kinds: ['etf', 'bdr'] },
+];
+
 const BANK_NAMES: Record<string, string> = {
   '260': 'Nubank',
   '102': 'XP Investimentos',
@@ -283,6 +292,13 @@ export function createInvestmentsMock() {
         { invested: 0, gross: 0, net: 0 },
       );
       const gain = round2(totals.gross - totals.invested);
+      const grossOf = (kinds: readonly AssetKind[]) =>
+        round2(visible.filter((a) => kinds.includes(a.kind)).reduce((sum, a) => sum + a.gross, 0));
+      const fixedIncome = round2(visible.filter((a) => assetGroup(a.kind) === 'fixed').reduce((sum, a) => sum + a.gross, 0));
+      const allocation = ALLOCATION.map(({ group, label, kinds }) => ({ group, label, value: grossOf(kinds) }))
+        .filter((row) => row.value > 0)
+        .sort((a, b) => b.value - a.value)
+        .map((row) => ({ ...row, share: totals.gross > 0 ? round2((row.value / totals.gross) * PERCENT) : 0 }));
 
       const firstDays = chosen.flatMap((a) => a.movements.map((m) => m.date)).sort();
       const periodStart = period === 'all' ? firstDays[0] : minusMonths(MOCK_AS_OF, PERIOD_MONTHS[period]);
@@ -309,7 +325,10 @@ export function createInvestmentsMock() {
           net_estimated: round2(totals.net),
           gain,
           gain_percent: totals.invested > 0 ? round2((gain / totals.invested) * PERCENT) : 0,
+          fixed_income: fixedIncome,
+          variable_income: round2(totals.gross - fixedIncome),
         },
+        allocation,
         series,
         assets: visible.sort((a, b) => assetGroup(a.kind).localeCompare(assetGroup(b.kind)) || b.gross - a.gross),
       };

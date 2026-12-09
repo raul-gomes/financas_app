@@ -18,6 +18,7 @@
 | Tesouro Direto | **Preço oficial do Tesouro** publicado todo dia (o valor de venda hoje, igual ao extrato). |
 | IR | **Bruto, com líquido estimado** pela tabela regressiva (LCI/LCA isentas; IOF fora). |
 | Visão geral | **Gráfico de evolução** (aportado × valor atual) **com filtro por instituição**. |
+| Layout | Variação **"A"** do protótipo (esqueleto antigo com as regras da dataviz) **com o histórico de aportes na coluna lateral** (2026-12-09). Variações descartadas na branch `prototype/investments-layout`. |
 | Ligação com o Financeiro | **Separado por enquanto.** Aporte da carteira não cria lançamento; ligar no futuro (intenção do dono). |
 | Acesso | **Só admin** por enquanto (como as outras implementações em andamento). |
 
@@ -70,7 +71,8 @@ Instituição nova: cria um `user_banks` do usuário (sem código Febraban quand
 
 ## Contrato da tela (BFF)
 
-- `GET /investments/overview?institution_id=` — totais (aportado, bruto, líquido estimado, ganho R$ e %),
+- `GET /investments/overview?institution=&period=` — totais (aportado, bruto, líquido estimado, ganho R$ e %, renda fixa e
+  variável), alocação por tipo (`allocation`: grupo, rótulo, valor e % já ordenados),
   série do gráfico (`date`, `invested`, `gross`), lista de ativos com rentabilidade e data da cotação, e as
   instituições do filtro. Uma chamada por tela.
 - `POST/PUT/DELETE /investments/assets`, `POST/DELETE /investments/assets/{id}/movements`.

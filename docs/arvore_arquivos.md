@@ -242,15 +242,17 @@ financas_app/
 │       │   │   │   ├── useExtractUpload.ts         # Envio dos arquivos e progresso
 │       │   │   │   └── useExtractConfirmation.ts   # Validação e importação por sessão ou de todas (invalida os dados de lançamentos)
 │       │   │   │
-│       │   │   ├── prototype/                  # PROTÓTIPO descartável: PrototypeSwitcher (barra ‹ variante ›, só em dev) e useVariant (?variant=)
 │       │   │   ├── investments/                # Carteira de investimentos (docs/plano_investimentos.md)
 │       │   │   │   ├── PortfolioChart.tsx        # Evolução: área do valor bruto x linha tracejada do aportado; toque/mouse/setas leem o dia (+ teste)
-│       │   │   │   ├── PortfolioSummary.tsx      # 4 StatCards: valor atual, aportado, rendimento, líquido estimado
-│       │   │   │   ├── AssetList.tsx             # Ativos agrupados em renda fixa/variável; aviso "Cotação de dd/mm" quando a fonte falhou
+│       │   │   │   ├── PortfolioKpiCards.tsx     # 3 cartões coloridos: patrimônio (aportado), renda fixa (renda variável), lucro/prejuízo (líquido estimado)
+│       │   │   │   ├── PortfolioFilters.tsx      # Linha de filtros da página: chips de instituição + período (1M/6M/1A/Tudo)
+│       │   │   │   ├── AllocationBars.tsx        # "Investido por tipo": barras horizontais de uma cor, maior primeiro, valor e % na ponta
+│       │   │   │   ├── AssetTabs.tsx             # "Meus investimentos": abas Renda variável/Renda fixa, linhas com qtd/PM/cotação ou taxa; aviso "Cotação de dd/mm"
+│       │   │   │   ├── PortfolioPanels.test.tsx  # Testes de PortfolioKpiCards, AllocationBars, AssetTabs e PortfolioFilters
 │       │   │   │   ├── AssetDetailModal.tsx      # Detalhe do ativo: valores, movimentos, Aportar/Resgatar/Editar/Excluir
 │       │   │   │   ├── AssetFormModal.tsx        # Novo investimento (tipo, instituição, código/título ou indexador, primeiro aporte) e edição
 │       │   │   │   ├── MovementFormModal.tsx     # Aporte/resgate: quantidade x preço (B3/Tesouro) ou valor (CDB/LCI/LCA)
-│       │   │   │   ├── MovementHistoryTable.tsx  # Histórico de aportes e resgates (todos os ativos), filtro Todos/Aportes/Resgates, totais do filtro, "Carregar mais" (+ teste)
+│       │   │   │   ├── MovementHistoryPanel.tsx  # Coluna lateral: histórico de aportes e resgates (todos os ativos) em lista compacta, filtro Todos/Aportes/Resgates, totais do filtro, "Carregar mais" (+ teste)
 │       │   │   │   └── InvestmentTable.tsx       # LEGADO sem uso (modelo antigo `Investment`); remover junto com os diálogos antigos
 │       │   │   │
 │       │   │   ├── brand/                      # Marca
@@ -326,8 +328,7 @@ financas_app/
 │       │   │   ├── Financial.tsx               # Página financeira: dashboard + transações + sidebar
 │       │   │   ├── Financial.test.tsx          # Testes da página (altura, queries por bloco, PF/PJ, geração de recorrentes antes dos dados, virada de mês, exclusão recarrega)
 │       │   │   ├── Settings.test.tsx           # Testes das Configurações (perfil/bancos em cache, remover banco, salvar nome, toast de erro)
-│       │   │   ├── Investments.tsx             # Carteira (admin): filtro por instituição, KPIs, gráfico por período, ativos, histórico e modais; por ora sobre o mock (+ Investments.test.tsx). PROTÓTIPO: ?variant=A|B|C|D
-│       │   │   ├── investments-prototype/      # PROTÓTIPO descartável: VariantA (clássico), VariantB (destaque + instituições), VariantC (planilha), FilterRow, shared.ts; sai quando uma vencer
+│       │   │   ├── Investments.tsx             # Carteira (admin): filtro por instituição, KPIs, gráfico por período, alocação, abas de ativos, histórico na coluna lateral e modais (layout "A" escolhido; variações na branch prototype/investments-layout); por ora sobre o mock (+ Investments.test.tsx)
 │       │   │   ├── Limits.tsx                  # Página de limites: tabs por role no desktop; chips (Categorias/Recorrentes/Metas/Compras) + PF/PJ segmentado no mobile
 │       │   │   ├── Limits.test.tsx             # Testes das abas por role (user: sem Metas/Compras)
 │       │   │   ├── RecurrentBills.tsx          # Página de contas recorrentes: filtro Ambos/PF/PJ, lista (react-query) + CRUD que invalida contas e lançamentos (+ RecurrentBills.test.tsx)

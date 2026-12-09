@@ -57,7 +57,14 @@ export const portfolioTotalsSchema = z.object({
   net_estimated: z.number(),
   gain: z.number(),
   gain_percent: z.number(),
+  /** Gross value in CDB/LCI/LCA/Tesouro and in B3 assets (KPI card "Renda fixa"). */
+  fixed_income: z.number(),
+  variable_income: z.number(),
 });
+
+/** Allocation groups of the "Investido por tipo" bars (<= 5 parts). */
+export const ALLOCATION_GROUPS = ['bank', 'tesouro', 'fii', 'stock', 'fund'] as const;
+export const allocationGroupSchema = z.enum(ALLOCATION_GROUPS);
 
 /** `GET /investments/overview?institution=&period=`: everything the screen reads. */
 export const portfolioOverviewSchema = z.object({
@@ -67,6 +74,8 @@ export const portfolioOverviewSchema = z.object({
   institution: z.string().nullable(),
   institutions: z.array(z.object({ bank_code: z.string(), bank_name: z.string(), gross: z.number() })),
   totals: portfolioTotalsSchema,
+  /** Gross value per group, largest first, empty groups left out; share in % of totals.gross. */
+  allocation: z.array(z.object({ group: allocationGroupSchema, label: z.string(), value: z.number(), share: z.number() })),
   series: z.array(z.object({ date: isoDay, invested: z.number(), gross: z.number() })),
   assets: z.array(investmentAssetSchema),
 });
