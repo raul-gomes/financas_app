@@ -18,6 +18,8 @@ vi.mock('@/services/investmentService', () => ({
     deleteMovement: async (id: number, movementId: number) => mock.deleteMovement(id, movementId),
     lookup: async (kind: 'stock', query: string) => mock.lookup(kind, query),
     getMovements: async (filter: Parameters<InvestmentsMock['movements']>[0]) => mock.movements(filter),
+    addCashMovement: async (input: Parameters<InvestmentsMock['addCashMovement']>[0]) => mock.addCashMovement(input),
+    updateMaturityAmount: async (id: number, movementId: number, amount: number) => mock.updateMaturityAmount(id, movementId, amount),
   },
 }));
 
@@ -30,6 +32,7 @@ vi.mock('@/components/ui/bank-select', () => ({
       <option value="">—</option>
       <option value="260">Nubank</option>
       <option value="102">XP Investimentos</option>
+      <option value="077">Banco Inter</option>
     </select>
   ),
 }));
@@ -42,7 +45,7 @@ beforeEach(() => {
 describe('Investments page', () => {
   it('shows the KPIs, the chart, the allocation, the asset tabs and the history', async () => {
     renderWithQuery(<Investments />);
-    expect(await screen.findByText('Patrimônio investido')).toBeInTheDocument();
+    expect(await screen.findByText('Patrimônio')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Renda variável (3)' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Renda fixa (5)' })).toBeInTheDocument();
     expect(screen.getByRole('list', { name: 'Investido por tipo' })).toBeInTheDocument();
@@ -61,7 +64,7 @@ describe('Investments page', () => {
     await waitFor(() => expect(screen.queryByText('Petrobras PN')).not.toBeInTheDocument());
   });
 
-  it('opens an asset and registers a contribution', async () => {
+  it('opens an asset and registers a contribution paid from the cash of its institution', async () => {
     renderWithQuery(<Investments />);
     fireEvent.click(await screen.findByText('PETR4'));
     const detail = await screen.findByRole('dialog');
@@ -69,11 +72,56 @@ describe('Investments page', () => {
     fireEvent.click(within(detail).getByRole('button', { name: /Aportar/ }));
 
     const form = await screen.findByRole('dialog', { name: /Aporte · Petrobras PN/ });
-    fireEvent.change(within(form).getByLabelText('Quantidade'), { target: { value: '50' } });
+    // XP has 1.500 in cash, so the cash comes selected.
+    expect(within(form).getByRole('radio', { name: /Caixa/ })).toHaveAttribute('aria-checked', 'true');
+    fireEvent.change(within(form).getByLabelText('Quantidade'), { target: { value: '10' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Salvar' }));
 
-    await waitFor(() => expect(mock.assetDetail(7).asset.quantity).toBe(250));
+    await waitFor(() => expect(mock.assetDetail(7).asset.quantity).toBe(210));
+    const xpCash = mock.overview(null, 'all').cash.by_bank.find((b) => b.bank_code === '102')!.amount;
+    expect(xpCash).toBeCloseTo(1500 - 10 * 38.12, 2);
     expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Aporte registrado' }));
+  });
+
+  it('refuses a contribution from the cash above its balance', async () => {
+    renderWithQuery(<Investments />);
+    fireEvent.click(await screen.findByText('PETR4'));
+    fireEvent.click(await within(await screen.findByRole('dialog')).findByRole('button', { name: /Aportar/ }));
+    const form = await screen.findByRole('dialog', { name: /Aporte · Petrobras PN/ });
+    fireEvent.change(within(form).getByLabelText('Quantidade'), { target: { value: '100' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Salvar' }));
+    expect(await within(form).findByText(/^O caixa de XP Investimentos tem/)).toBeInTheDocument();
+  });
+
+  it('keeps a matured title in the Encerrados tab and lets the received amount be edited', async () => {
+    renderWithQuery(<Investments />);
+    const tab = await screen.findByRole('tab', { name: 'Encerrados (1)' });
+    fireEvent.mouseDown(tab);
+    fireEvent.click(tab);
+    fireEvent.click(await screen.findByText('CDB Inter 105% do CDI'));
+    const detail = await screen.findByRole('dialog');
+    expect(await within(detail).findByText(/Encerrado em 01\/10\/2026/)).toBeInTheDocument();
+    expect(within(detail).queryByRole('button', { name: /Aportar/ })).not.toBeInTheDocument();
+    fireEvent.click(within(detail).getByRole('button', { name: 'Editar valor recebido no vencimento' }));
+
+    const form = await screen.findByRole('dialog', { name: 'Valor recebido no vencimento' });
+    fireEvent.change(within(form).getByLabelText('Valor que caiu na conta'), { target: { value: '5400' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(mock.assetDetail(9).asset.realized?.returned).toBe(5400));
+  });
+
+  it('deposits into the cash from the Caixa card', async () => {
+    renderWithQuery(<Investments />);
+    fireEvent.click(await screen.findByRole('button', { name: /Caixa: ver por instituição/ }));
+    const cash = await screen.findByRole('dialog', { name: 'Caixa' });
+    fireEvent.click(within(cash).getByRole('button', { name: 'Depositar' }));
+    const form = await screen.findByRole('dialog', { name: /Depositar · Caixa/ });
+    fireEvent.change(within(form).getByLabelText('Instituição'), { target: { value: '102' } });
+    fireEvent.change(within(form).getByLabelText('Valor'), { target: { value: '250' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Salvar' }));
+    await waitFor(() =>
+      expect(mock.overview(null, 'all').cash.by_bank.find((b) => b.bank_code === '102')!.amount).toBe(1750),
+    );
   });
 
   it('refuses to sell more units than held', async () => {

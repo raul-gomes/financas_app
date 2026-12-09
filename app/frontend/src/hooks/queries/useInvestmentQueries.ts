@@ -5,6 +5,7 @@ import type {
   AssetCreateInput,
   AssetKind,
   AssetUpdateInput,
+  CashMovementInput,
   MovementFilter,
   MovementInput,
   PortfolioPeriod,
@@ -57,8 +58,8 @@ export function useAssetLookup(kind: AssetKind, query: string, enabled: boolean)
 }
 
 /**
- * Asset and movement mutations. Each one refreshes the whole investments domain (overview,
- * chart and open detail), since one movement changes totals, series and the position.
+ * Asset, movement and cash mutations. Each one refreshes the whole investments domain (overview,
+ * chart, history and open detail), since one movement changes totals, cash, series and the position.
  */
 export function useInvestmentMutations() {
   const queryClient = useQueryClient();
@@ -74,6 +75,12 @@ export function useInvestmentMutations() {
       mutationFn: ({ id, input }: { id: number; input: MovementInput }) => InvestmentService.addMovement(id, input),
       onSuccess,
     }),
+    updateMaturityAmount: useMutation({
+      mutationFn: ({ id, movementId, amount }: { id: number; movementId: number; amount: number }) =>
+        InvestmentService.updateMaturityAmount(id, movementId, amount),
+      onSuccess,
+    }),
+    addCashMovement: useMutation({ mutationFn: (input: CashMovementInput) => InvestmentService.addCashMovement(input), onSuccess }),
     deleteMovement: useMutation({
       mutationFn: ({ id, movementId }: { id: number; movementId: number }) =>
         InvestmentService.deleteMovement(id, movementId),

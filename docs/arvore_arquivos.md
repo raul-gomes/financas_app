@@ -245,15 +245,19 @@ financas_app/
 │       │   │   │
 │       │   │   ├── investments/                # Carteira de investimentos (docs/plano_investimentos.md)
 │       │   │   │   ├── PortfolioChart.tsx        # Evolução: área do valor bruto x linha tracejada do aportado; toque/mouse/setas leem o dia (+ teste)
-│       │   │   │   ├── PortfolioKpiCards.tsx     # 4 cartões no estilo dos PaymentKpiCards: patrimônio, renda fixa, renda variável, lucro/prejuízo
+│       │   │   │   ├── PortfolioKpiCards.tsx     # 4 cartões no estilo dos PaymentKpiCards: patrimônio (aplicado + caixa), renda fixa, renda variável, lucro/prejuízo
 │       │   │   │   ├── PortfolioFilters.tsx      # Linha de filtros da página: chips de instituição + período (1M/6M/1A/Tudo)
 │       │   │   │   ├── AllocationBars.tsx        # "Investido por tipo": barras horizontais de uma cor, maior primeiro, valor e % na ponta
-│       │   │   │   ├── AssetTabs.tsx             # "Meus investimentos": abas Renda variável/Renda fixa, linhas com qtd/PM/cotação ou taxa; aviso "Cotação de dd/mm"
+│       │   │   │   ├── AssetTabs.tsx             # "Meus investimentos": abas Renda variável/Renda fixa/Encerrados (resultado realizado), linhas com qtd/PM/cotação ou taxa; aviso "Cotação de dd/mm"
 │       │   │   │   ├── PortfolioPanels.test.tsx  # Testes de PortfolioKpiCards, AllocationBars, AssetTabs e PortfolioFilters
 │       │   │   │   ├── AssetDetailModal.tsx      # Detalhe do ativo: valores, movimentos, Aportar/Resgatar/Editar/Excluir
 │       │   │   │   ├── AssetFormModal.tsx        # Novo investimento (tipo, instituição, código/título ou indexador, primeiro aporte) e edição
-│       │   │   │   ├── MovementFormModal.tsx     # Aporte/resgate: quantidade x preço (B3/Tesouro) ou valor (CDB/LCI/LCA)
-│       │   │   │   ├── MovementHistoryPanel.tsx  # Painel lateral no formato do Extrato Financeiro: cartões Total aportado / Total resgatado / Líquido no topo, filtro, "Novo", lista e "Carregar mais" (+ teste)
+│       │   │   │   ├── MovementFormModal.tsx     # Aporte/resgate: quantidade x preço (B3/Tesouro) ou valor (CDB/LCI/LCA); aporte escolhe caixa ou dinheiro novo
+│       │   │   │   ├── CashModal.tsx             # Caixa: total, saldo banco a banco e ações Depositar/Retirar/Ajustar
+│       │   │   │   ├── CashMovementModal.tsx     # Depositar, retirar (até o caixa) ou ajustar o saldo do caixa de uma instituição
+│       │   │   │   ├── MaturityAmountModal.tsx   # Edita o valor do resgate automático do vencimento
+│       │   │   │   ├── CashAndClosed.test.tsx    # Testes da aba Encerrados, do CashModal e do CashMovementModal
+│       │   │   │   ├── MovementHistoryPanel.tsx  # Painel lateral no formato do Extrato Financeiro: cartões Aportes e Caixa (abre o CashModal) no topo, filtro Todos/Aportes/Resgates/Caixa, "Novo", lista e "Carregar mais" (+ teste)
 │       │   │   │   └── InvestmentTable.tsx       # LEGADO sem uso (modelo antigo `Investment`); remover junto com os diálogos antigos
 │       │   │   │
 │       │   │   ├── brand/                      # Marca

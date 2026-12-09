@@ -1,26 +1,30 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { createInvestmentsMock } from '@/lib/investmentsMock';
+import { formatCurrency, formatPercent } from '@/lib/format';
 import { AllocationBars } from './AllocationBars';
 import { AssetTabs } from './AssetTabs';
 import { PortfolioFilters } from './PortfolioFilters';
 import { PortfolioKpiCards } from './PortfolioKpiCards';
 
 const overview = createInvestmentsMock().overview(null, 'all');
+/** formatCurrency with a plain space: Testing Library normalizes the page text, not the expected one. */
+const brl = (value: number) => formatCurrency(value).replace(/\u00a0/g, ' ');
 
 describe('PortfolioKpiCards', () => {
   it('shows the four cards of the financial page layout', async () => {
     render(<PortfolioKpiCards totals={overview.totals} />);
-    for (const label of ['Patrimônio investido', 'Renda fixa', 'Renda variável', 'Lucro / prejuízo']) {
+    for (const label of ['Patrimônio', 'Renda fixa', 'Renda variável', 'Lucro / prejuízo']) {
       expect(screen.getByText(label)).toBeInTheDocument();
     }
-    expect(screen.getByText(`Aportado R$ 88.820,00`)).toBeInTheDocument();
-    expect(await screen.findByText('R$ 94.164,24', {}, { timeout: 3000 })).toBeInTheDocument();
+    const { applied, cash, gross } = overview.totals;
+    expect(screen.getByText(`Aplicado ${brl(applied)} · caixa ${brl(cash)}`)).toBeInTheDocument();
+    expect(await screen.findByText(brl(gross), {}, { timeout: 3000 })).toBeInTheDocument();
   });
 
   it('marks a gain with a plus sign and a loss without it', async () => {
     const { unmount } = render(<PortfolioKpiCards totals={overview.totals} />);
-    expect(await screen.findByText('+R$ 5.344,24', {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(await screen.findByText(`+${brl(overview.totals.gain)}`, {}, { timeout: 3000 })).toBeInTheDocument();
     unmount();
     render(<PortfolioKpiCards totals={{ ...overview.totals, gain: -150, gain_percent: -1.5 }} />);
     expect(await screen.findByText('-R$ 150,00', {}, { timeout: 3000 })).toBeInTheDocument();
@@ -33,7 +37,7 @@ describe('AllocationBars', () => {
     render(<AllocationBars allocation={overview.allocation} />);
     const rows = within(screen.getByRole('list', { name: 'Investido por tipo' })).getAllByRole('listitem');
     expect(rows[0]).toHaveTextContent('CDB, LCI e LCA');
-    expect(rows[0]).toHaveTextContent('45%');
+    expect(rows[0]).toHaveTextContent(formatPercent(overview.allocation[0].share, 0));
     expect(rows).toHaveLength(overview.allocation.length);
   });
 });
@@ -41,14 +45,14 @@ describe('AllocationBars', () => {
 describe('AssetTabs', () => {
   it('splits the assets in variable and fixed income and opens one', () => {
     const onSelect = vi.fn();
-    render(<AssetTabs assets={overview.assets} onSelect={onSelect} />);
+    render(<AssetTabs assets={overview.assets} closedAssets={overview.closed_assets} onSelect={onSelect} />);
     expect(screen.getByRole('tab', { name: 'Renda variável (3)' })).toHaveAttribute('aria-selected', 'true');
     fireEvent.click(screen.getByText('PETR4'));
     expect(onSelect).toHaveBeenCalledWith(7);
   });
 
   it('shows the stale quote warning', () => {
-    render(<AssetTabs assets={overview.assets} onSelect={vi.fn()} />);
+    render(<AssetTabs assets={overview.assets} closedAssets={overview.closed_assets} onSelect={vi.fn()} />);
     expect(screen.getByText(/Cotação de 05\/12\/2026/)).toBeInTheDocument();
   });
 });

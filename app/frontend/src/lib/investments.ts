@@ -4,12 +4,17 @@
  * user types and builds the request payloads (docs/plano_investimentos.md).
  */
 import { brToIso, isoToBr, toIsoDay } from '@/components/transactions/transactionFormModel';
-import { formatNumber } from '@/lib/format';
+import { formatCurrency, formatNumber } from '@/lib/format';
 import type {
   AssetCreateInput,
   AssetKind,
   AssetUpdateInput,
+  CashByBank,
+  CashMovementInput,
+  CashMovementKind,
+  HistoryKind,
   Indexer,
+  MoneySource,
   InvestmentAsset,
   MovementInput,
   MovementKind,
@@ -45,6 +50,32 @@ export const MOVEMENT_KIND_LABELS: Record<MovementKind, string> = {
   contribution: 'Aporte',
   redemption: 'Resgate',
 };
+
+/** Every line kind of the history. */
+export const HISTORY_KIND_LABELS: Record<HistoryKind, string> = {
+  contribution: 'Aporte',
+  redemption: 'Resgate',
+  maturity: 'Resgate no vencimento',
+  deposit: 'Depósito no caixa',
+  withdrawal: 'Retirada do caixa',
+  adjustment: 'Ajuste do caixa',
+};
+
+export const CASH_KIND_LABELS: Record<CashMovementKind, string> = {
+  deposit: 'Depositar',
+  withdrawal: 'Retirar',
+  adjustment: 'Ajustar saldo',
+};
+
+export const MONEY_SOURCE_LABELS: Record<MoneySource, string> = {
+  cash: 'Caixa',
+  external: 'Dinheiro novo',
+};
+
+/** Cash of one institution (0 when it has none). */
+export function cashOf(cash: CashByBank, bankCode: string): number {
+  return cash.find((row) => row.bank_code === bankCode)?.amount ?? 0;
+}
 
 export const PERIOD_LABELS: Record<PortfolioPeriod, string> = {
   '1m': '1M',
@@ -106,6 +137,8 @@ export interface AssetFormValues {
   quantity: string;
   unit_price: string;
   amount: string;
+  /** Where the money of the first contribution comes from. */
+  source: MoneySource;
 }
 
 export type AssetFormField = keyof AssetFormValues;
@@ -114,6 +147,7 @@ export type FormErrors<F extends string> = Partial<Record<F, string>>;
 /** Strings typed in the movement modal. */
 export interface MovementFormValues {
   kind: MovementKind;
+  source: MoneySource;
   date: string;
   quantity: string;
   unit_price: string;
@@ -141,12 +175,13 @@ export function emptyAssetForm(today: Date): AssetFormValues {
     quantity: '',
     unit_price: '',
     amount: '',
+    source: 'external',
   };
 }
 
 /** Blank movement form: a contribution today. */
 export function emptyMovementForm(today: Date): MovementFormValues {
-  return { kind: 'contribution', date: formatBrDay(today), quantity: '', unit_price: '', amount: '' };
+  return { kind: 'contribution', source: 'external', date: formatBrDay(today), quantity: '', unit_price: '', amount: '' };
 }
 
 const MSG_REQUIRED = 'Obrigatório';
@@ -169,6 +204,19 @@ function checkPositive(raw: string): { value: number | null; error?: string } {
   if (value <= 0) return { value, error: MSG_POSITIVE };
   return { value };
 }
+
+/** Money moved by a movement: units x price, or the amount. */
+function movementTotal(movement: Pick<MovementInput, 'quantity' | 'unit_price' | 'amount'>): number {
+  return movement.amount ?? (movement.quantity ?? 0) * (movement.unit_price ?? 0);
+}
+
+/** Error when a contribution paid from the cash goes above the balance of the institution. */
+function cashShortage(bankName: string, available: number, total: number): string | undefined {
+  return total > available + CASH_TOLERANCE ? `O caixa de ${bankName} tem ${formatCurrency(available)}` : undefined;
+}
+
+/** Rounding slack when comparing money with the cash balance. */
+const CASH_TOLERANCE = 0.005;
 
 /** Units x price (B3/Tesouro) or amount (CDB/LCI/LCA) of a movement. */
 function checkMovementValues(
@@ -198,6 +246,7 @@ function checkMovementValues(
 export function validateAssetForm(
   values: AssetFormValues,
   today: Date,
+  cash: CashByBank = [],
 ): { errors: FormErrors<AssetFormField>; payload: AssetCreateInput | null } {
   const errors: FormErrors<AssetFormField> = {};
   const { kind } = values;
@@ -221,6 +270,11 @@ export function validateAssetForm(
   }
 
   const movement = checkMovementValues(kind, values, errors);
+  if (values.source === 'cash' && values.bank_code && !errors.quantity && !errors.unit_price && !errors.amount) {
+    const bank = cash.find((row) => row.bank_code === values.bank_code);
+    const shortage = cashShortage(bank?.bank_name ?? 'esta instituição', bank?.amount ?? 0, movementTotal(movement));
+    if (shortage) errors.source = shortage;
+  }
   if (Object.keys(errors).length > 0) return { errors, payload: null };
 
   const indexer = hasIndexer(kind) ? values.indexer : null;
@@ -236,7 +290,7 @@ export function validateAssetForm(
       indexer,
       rate,
       maturity_date: maturity,
-      first_movement: { kind: 'contribution', date: date.iso, ...movement },
+      first_movement: { kind: 'contribution', source: values.source, date: date.iso, ...movement },
     },
   };
 }
@@ -296,6 +350,7 @@ export function validateMovementForm(
   values: MovementFormValues,
   asset: InvestmentAsset,
   today: Date,
+  cashAvailable: number,
 ): { errors: FormErrors<MovementFormField>; payload: MovementInput | null } {
   const errors: FormErrors<MovementFormField> = {};
   const date = checkDate(values.date, today);
@@ -312,6 +367,55 @@ export function validateMovementForm(
     }
   }
 
+  const fromCash = values.kind === 'contribution' && values.source === 'cash';
+  if (fromCash && !errors.quantity && !errors.unit_price && !errors.amount) {
+    const shortage = cashShortage(asset.bank_name, cashAvailable, movementTotal(movement));
+    if (shortage) errors.source = shortage;
+  }
+
   if (Object.keys(errors).length > 0) return { errors, payload: null };
-  return { errors, payload: { kind: values.kind, date: date.iso, ...movement } };
+  const source = values.kind === 'contribution' ? values.source : null;
+  return { errors, payload: { kind: values.kind, source, date: date.iso, ...movement } };
+}
+
+/** Strings typed in the cash modal. */
+export interface CashFormValues {
+  kind: CashMovementKind;
+  bank_code: string;
+  date: string;
+  amount: string;
+}
+
+export type CashFormField = keyof CashFormValues;
+
+/** Blank cash form: a deposit today. */
+export function emptyCashForm(today: Date): CashFormValues {
+  return { kind: 'deposit', bank_code: '', date: formatBrDay(today), amount: '' };
+}
+
+/**
+ * Validates a cash movement. A withdrawal cannot take more than the institution's cash; an
+ * adjustment carries the correct balance (zero allowed).
+ */
+export function validateCashForm(
+  values: CashFormValues,
+  cash: CashByBank,
+  today: Date,
+): { errors: FormErrors<CashFormField>; payload: CashMovementInput | null } {
+  const errors: FormErrors<CashFormField> = {};
+  if (!values.bank_code) errors.bank_code = 'Escolha a instituição';
+  const date = checkDate(values.date, today);
+  if (date.error) errors.date = date.error;
+
+  const amount = parseDecimal(values.amount);
+  if (amount === null) errors.amount = MSG_REQUIRED;
+  else if (values.kind === 'adjustment' ? amount < 0 : amount <= 0) errors.amount = MSG_POSITIVE;
+  else if (values.kind === 'withdrawal' && values.bank_code) {
+    const bank = cash.find((row) => row.bank_code === values.bank_code);
+    const shortage = cashShortage(bank?.bank_name ?? 'esta instituição', bank?.amount ?? 0, amount);
+    if (shortage) errors.amount = shortage;
+  }
+
+  if (Object.keys(errors).length > 0 || amount === null) return { errors, payload: null };
+  return { errors, payload: { kind: values.kind, bank_code: values.bank_code, date: date.iso, amount } };
 }

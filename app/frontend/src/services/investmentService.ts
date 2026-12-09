@@ -11,6 +11,7 @@ import type {
   AssetKind,
   AssetLookupItem,
   AssetUpdateInput,
+  CashMovementInput,
   InvestmentAssetDetail,
   MovementFilter,
   MovementHistory,
@@ -60,6 +61,16 @@ export class InvestmentService {
   /** `DELETE /investments/assets/{id}/movements/{movementId}` */
   static async deleteMovement(id: number, movementId: number): Promise<InvestmentAssetDetail> {
     return parseApi(investmentAssetDetailSchema, mock.deleteMovement(id, movementId), 'excluir movimento');
+  }
+
+  /** `PATCH /investments/assets/{id}/movements/{movementId}`: amount really received at maturity. */
+  static async updateMaturityAmount(id: number, movementId: number, amount: number): Promise<InvestmentAssetDetail> {
+    return parseApi(investmentAssetDetailSchema, mock.updateMaturityAmount(id, movementId, amount), 'editar resgate do vencimento');
+  }
+
+  /** `POST /investments/cash/movements`: deposit, withdrawal or balance adjustment; answers the cash. */
+  static async addCashMovement(input: CashMovementInput): Promise<PortfolioOverview['cash']> {
+    return parseApi(portfolioOverviewSchema.shape.cash, mock.addCashMovement(input), 'movimentar o caixa');
   }
 
   /** `GET /investments/movements?institution=&kind=&period=&cursor=&limit=` */

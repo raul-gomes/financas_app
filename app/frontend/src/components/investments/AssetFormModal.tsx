@@ -15,6 +15,8 @@ import { formatCurrency } from '@/lib/format';
 import {
   ASSET_KIND_LABELS,
   INDEXER_LABELS,
+  MONEY_SOURCE_LABELS,
+  cashOf,
   assetFormFromAsset,
   emptyAssetForm,
   hasIndexer,
@@ -26,7 +28,7 @@ import {
   type FormErrors,
 } from '@/lib/investments';
 import { ASSET_KINDS, INDEXERS } from '@/schemas/investments';
-import type { AssetCreateInput, AssetUpdateInput, InvestmentAsset } from '@/types/investments';
+import type { AssetCreateInput, AssetUpdateInput, CashByBank, InvestmentAsset } from '@/types/investments';
 
 const FORM_ID = 'investment-asset-form';
 /** Wait before searching a ticker while the user types. */
@@ -42,6 +44,8 @@ interface AssetFormModalProps {
   asset?: InvestmentAsset | null;
   onCreate: (input: AssetCreateInput) => void;
   onUpdate: (id: number, input: AssetUpdateInput) => void;
+  /** Cash per institution: the first contribution can be paid from it. */
+  cash: CashByBank;
   saving?: boolean;
 }
 
@@ -63,7 +67,7 @@ function Field({ id, label, error, children }: { id: string; label: string; erro
  * New investment (kind, institution, what it is and the first contribution) or edit of an
  * existing one. B3 codes come from the lookup; Tesouro titles from the official list.
  */
-export function AssetFormModal({ open, onOpenChange, asset, onCreate, onUpdate, saving }: AssetFormModalProps) {
+export function AssetFormModal({ open, onOpenChange, asset, onCreate, onUpdate, cash, saving }: AssetFormModalProps) {
   const editing = Boolean(asset);
   const [values, setValues] = useState<AssetFormValues>(() => emptyAssetForm(new Date()));
   const [errors, setErrors] = useState<FormErrors<AssetFormField>>({});
@@ -84,6 +88,14 @@ export function AssetFormModal({ open, onOpenChange, asset, onCreate, onUpdate, 
     setValues((current) => ({ ...current, [field]: value }));
     setErrors((current) => ({ ...current, [field]: undefined }));
   }
+
+  /** Choosing the institution also picks the cash as source when it has money waiting. */
+  function changeBank(code: string) {
+    setValues((current) => ({ ...current, bank_code: code, source: cashOf(cash, code) > 0 ? 'cash' : 'external' }));
+    setErrors((current) => ({ ...current, bank_code: undefined, source: undefined }));
+  }
+
+  const bankCash = values.bank_code ? cashOf(cash, values.bank_code) : 0;
 
   function pickTicker(ticker: string) {
     const item = lookup.data?.find((option) => option.ticker === ticker);
@@ -109,7 +121,7 @@ export function AssetFormModal({ open, onOpenChange, asset, onCreate, onUpdate, 
       if (result.payload) onUpdate(asset.id, result.payload);
       return;
     }
-    const result = validateAssetForm(values, new Date());
+    const result = validateAssetForm(values, new Date(), cash);
     setErrors(result.errors);
     if (result.payload) onCreate(result.payload);
   }
@@ -144,7 +156,7 @@ export function AssetFormModal({ open, onOpenChange, asset, onCreate, onUpdate, 
         )}
 
         <Field id="asset-bank" label="Onde está (instituição)" error={errors.bank_code}>
-          <BankSelect value={values.bank_code || undefined} onValueChange={(code) => set('bank_code', code ?? '')} />
+          <BankSelect value={values.bank_code || undefined} onValueChange={(code) => changeBank(code ?? '')} />
         </Field>
 
         {market && kind === 'tesouro' && !editing && (
@@ -249,6 +261,20 @@ export function AssetFormModal({ open, onOpenChange, asset, onCreate, onUpdate, 
         {!editing && (
           <fieldset className="space-y-4 rounded-lg border border-border p-3">
             <legend className="px-1 text-sm font-medium">Primeiro aporte</legend>
+            <div className="space-y-1.5">
+              <Label>De onde vem o dinheiro?</Label>
+              <SegmentedControl
+                options={[
+                  { value: 'cash' as const, label: `${MONEY_SOURCE_LABELS.cash} (${formatCurrency(bankCash)})` },
+                  { value: 'external' as const, label: MONEY_SOURCE_LABELS.external },
+                ]}
+                value={values.source}
+                onChange={(source) => set('source', source)}
+                aria-label="De onde vem o dinheiro"
+                fill
+              />
+              {errors.source && <p className="text-xs text-destructive">{errors.source}</p>}
+            </div>
             <Field id="asset-date" label={market ? 'Data da compra' : 'Data da aplicação'} error={errors.date}>
               <Input
                 id="asset-date"

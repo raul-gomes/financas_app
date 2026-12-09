@@ -21,6 +21,10 @@
 | Layout | Variação **"A"** do protótipo (esqueleto antigo com as regras da dataviz) **com o histórico de aportes na coluna lateral** (2026-12-09). Variações descartadas na branch `prototype/investments-layout`. |
 | Ligação com o Financeiro | **Separado por enquanto.** Aporte da carteira não cria lançamento; ligar no futuro (intenção do dono). |
 | Acesso | **Só admin** por enquanto (como as outras implementações em andamento). |
+| Vencimento | A rotina da meia-noite lança sozinha o **resgate no vencimento** com o valor **líquido estimado** (bruto − IR; LCI/LCA isentas), editável depois. O ativo vira **Encerrado**: sai do patrimônio aplicado, mas fica com aportes, resgate e resultado na aba **Encerrados** (2026-12-09). Vender tudo de um ativo da B3 também encerra. |
+| Caixa | Dinheiro que voltou e ainda não foi reaplicado. Guardado **por instituição**, mostrado como **um cartão só** ("Caixa"); clicar abre o saldo banco a banco. Resgates (manuais ou no vencimento) entram no caixa da instituição do ativo. Movimentos próprios: **depositar**, **retirar** e **ajustar saldo**. Entra no **patrimônio** e no gráfico; sem rendimento por enquanto (2026-12-09). |
+| Origem do aporte | O aporte pergunta **"De onde vem o dinheiro?"**: do **caixa** da instituição (baixa o caixa; não pode passar do saldo) ou **dinheiro novo**. Vem marcado "caixa" quando há saldo (2026-12-09). |
+| Cartões do histórico | **Aportes** (total aportado no filtro) e **Caixa** (saldo atual, clicável), no lugar de aportado/resgatado/líquido (2026-12-09). |
 
 ## Fontes de dados (todas gratuitas)
 
@@ -88,6 +92,16 @@ Instituição nova: cria um `user_banks` do usuário (sem código Febraban quand
 2. Backend do contrato aprovado: models + migration, repositórios, serviços (avaliação com TDD), rotas.
 3. Clientes das fontes (BCB, Tesouro, brapi) e rotina da meia-noite.
 4. Trocar o mock pela API; docs vivas (`lineage_data`, `arvore_arquivos`, `regras_negocio`, `components`, `comandos`).
+
+## Caixa e encerramento: como os números se comportam
+
+- **Patrimônio** = valor bruto das posições ativas + caixa.
+- **Aportado (linha do gráfico)** = dinheiro novo que entrou na carteira: aportes com origem "dinheiro novo" +
+  depósitos no caixa − retiradas do caixa. Um aporte feito com dinheiro do caixa não muda essa linha (o dinheiro só
+  trocou de lugar dentro da carteira); um vencimento também não.
+- **Ajuste de saldo**: informa o saldo correto do caixa de uma instituição; o backend grava a diferença como
+  movimento "ajuste".
+- **Encerrado**: guarda total aportado, total devolvido, ganho realizado (R$ e %), IR estimado retido e dias aplicado.
 
 ## Fora da v1
 - Dólar (conta, exterior, cripto) e conversão por PTAX.

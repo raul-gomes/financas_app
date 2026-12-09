@@ -23,21 +23,18 @@ beforeEach(() => {
 
 describe('MovementHistoryPanel', () => {
   it('lists the newest movements with the totals of the whole filter on top', async () => {
-    renderWithQuery(<MovementHistoryPanel institution={null} period="all" onSelectAsset={vi.fn()} onNewAsset={vi.fn()} />);
+    renderWithQuery(<MovementHistoryPanel institution={null} period="all" onSelectAsset={vi.fn()} onNewAsset={vi.fn()} cashTotal={6200} onOpenCash={vi.fn()} />);
     const list = await screen.findByRole('list', { name: 'Histórico de aportes e resgates' });
     expect(within(list).getAllByRole('listitem')).toHaveLength(4);
-    expect(screen.getByText('10 movimentos')).toBeInTheDocument();
+    expect(screen.getByText('14 movimentos')).toBeInTheDocument();
     const cards = screen.getByRole('list', { name: 'Totais do histórico' });
-    expect(within(cards).getAllByRole('listitem').map((card) => card.querySelector('p')?.textContent)).toEqual([
-      'Total aportado',
-      'Total resgatado',
-      'Líquido',
-    ]);
-    expect(screen.queryByText(/Líquido no período/)).not.toBeInTheDocument();
+    const [contributions, cash] = within(cards).getAllByRole('listitem');
+    expect(contributions).toHaveTextContent(/^Aportes/);
+    expect(cash).toHaveTextContent(/^Caixa/);
   });
 
   it('loads the next page', async () => {
-    renderWithQuery(<MovementHistoryPanel institution={null} period="all" onSelectAsset={vi.fn()} onNewAsset={vi.fn()} />);
+    renderWithQuery(<MovementHistoryPanel institution={null} period="all" onSelectAsset={vi.fn()} onNewAsset={vi.fn()} cashTotal={6200} onOpenCash={vi.fn()} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Carregar mais' }));
     const list = screen.getByRole('list', { name: 'Histórico de aportes e resgates' });
     await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(8));
@@ -45,18 +42,30 @@ describe('MovementHistoryPanel', () => {
 
   it('filters by movement kind and opens the asset of a row', async () => {
     const onSelectAsset = vi.fn();
-    renderWithQuery(<MovementHistoryPanel institution={null} period="all" onSelectAsset={onSelectAsset} onNewAsset={vi.fn()} />);
+    renderWithQuery(<MovementHistoryPanel institution={null} period="all" onSelectAsset={onSelectAsset} onNewAsset={vi.fn()} cashTotal={6200} onOpenCash={vi.fn()} />);
     await screen.findByRole('list', { name: 'Histórico de aportes e resgates' });
     fireEvent.click(screen.getByRole('radio', { name: 'Resgates' }));
-    await waitFor(() => expect(screen.getByText('1 movimento')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('2 movimentos')).toBeInTheDocument());
     fireEvent.click(screen.getAllByRole('button', { name: /Tesouro Selic 2029/ })[0]);
     expect(onSelectAsset).toHaveBeenCalledWith(5);
   });
 
   it('opens the new investment form from the panel', async () => {
     const onNewAsset = vi.fn();
-    renderWithQuery(<MovementHistoryPanel institution={null} period="all" onSelectAsset={vi.fn()} onNewAsset={onNewAsset} />);
+    renderWithQuery(<MovementHistoryPanel institution={null} period="all" onSelectAsset={vi.fn()} onNewAsset={onNewAsset} cashTotal={6200} onOpenCash={vi.fn()} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Novo' }));
     expect(onNewAsset).toHaveBeenCalled();
+  });
+
+  it('opens the cash breakdown from the Caixa card and lists cash movements under its filter', async () => {
+    const onOpenCash = vi.fn();
+    renderWithQuery(
+      <MovementHistoryPanel institution={null} period="all" onSelectAsset={vi.fn()} onNewAsset={vi.fn()} cashTotal={6200} onOpenCash={onOpenCash} />,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /Caixa/ }));
+    expect(onOpenCash).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('radio', { name: 'Caixa' }));
+    await waitFor(() => expect(screen.getByText('1 movimento')).toBeInTheDocument());
+    expect(screen.getByText(/Depósito no caixa/)).toBeInTheDocument();
   });
 });

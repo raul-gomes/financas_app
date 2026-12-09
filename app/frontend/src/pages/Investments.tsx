@@ -5,6 +5,9 @@ import { AllocationBars } from '@/components/investments/AllocationBars';
 import { AssetDetailModal } from '@/components/investments/AssetDetailModal';
 import { AssetFormModal } from '@/components/investments/AssetFormModal';
 import { AssetTabs } from '@/components/investments/AssetTabs';
+import { CashModal } from '@/components/investments/CashModal';
+import { CashMovementModal } from '@/components/investments/CashMovementModal';
+import { MaturityAmountModal } from '@/components/investments/MaturityAmountModal';
 import { MovementFormModal } from '@/components/investments/MovementFormModal';
 import { MovementHistoryPanel } from '@/components/investments/MovementHistoryPanel';
 import { PortfolioChart } from '@/components/investments/PortfolioChart';
@@ -22,10 +25,12 @@ import {
 } from '@/hooks/queries/useInvestmentQueries';
 import { useToast } from '@/hooks/use-toast';
 import { formatDate } from '@/lib/format';
-import { MOVEMENT_KIND_LABELS } from '@/lib/investments';
+import { CASH_KIND_LABELS, MOVEMENT_KIND_LABELS, cashOf } from '@/lib/investments';
 import type {
   AssetCreateInput,
   AssetUpdateInput,
+  CashMovementInput,
+  CashMovementKind,
   InvestmentMovement,
   MovementInput,
   MovementKind,
@@ -57,6 +62,9 @@ const Investments = () => {
   const [movementKind, setMovementKind] = useState<MovementKind | null>(null);
   const [confirmDeleteAsset, setConfirmDeleteAsset] = useState(false);
   const [movementToDelete, setMovementToDelete] = useState<InvestmentMovement | null>(null);
+  const [cashOpen, setCashOpen] = useState(false);
+  const [cashKind, setCashKind] = useState<CashMovementKind | null>(null);
+  const [maturityToEdit, setMaturityToEdit] = useState<InvestmentMovement | null>(null);
 
   const overview = usePortfolioOverview(institution, period);
   const detail = useInvestmentAsset(selectedId);
@@ -120,6 +128,30 @@ const Investments = () => {
     });
   }
 
+  function addCashMovement(input: CashMovementInput) {
+    mutations.addCashMovement.mutate(input, {
+      onSuccess: () => {
+        setCashKind(null);
+        toast({ title: `${CASH_KIND_LABELS[input.kind]}: caixa atualizado` });
+      },
+      onError: () => failed('movimentar o caixa'),
+    });
+  }
+
+  function updateMaturityAmount(amount: number) {
+    if (selectedId === null || !maturityToEdit) return;
+    mutations.updateMaturityAmount.mutate(
+      { id: selectedId, movementId: maturityToEdit.id, amount },
+      {
+        onSuccess: () => {
+          setMaturityToEdit(null);
+          toast({ title: 'Valor do vencimento atualizado' });
+        },
+        onError: () => failed('editar o valor do vencimento'),
+      },
+    );
+  }
+
   function deleteMovement() {
     if (selectedId === null || !movementToDelete) return;
     mutations.deleteMovement.mutate(
@@ -178,7 +210,7 @@ const Investments = () => {
 
                 <Card id="investimentos-ancora-ativos" className="scroll-mt-20 border-none p-6 shadow-card">
                   <h2 className="mb-3 text-xl font-semibold text-foreground">Meus investimentos</h2>
-                  {data.assets.length === 0 ? (
+                  {data.assets.length === 0 && data.closed_assets.length === 0 ? (
                     <EmptyState
                       icon={TrendingUp}
                       title="Nenhum investimento aqui"
@@ -189,7 +221,7 @@ const Investments = () => {
                       </Button>
                     </EmptyState>
                   ) : (
-                    <AssetTabs assets={data.assets} onSelect={setSelectedId} />
+                    <AssetTabs assets={data.assets} closedAssets={data.closed_assets} onSelect={setSelectedId} />
                   )}
                 </Card>
               </div>
@@ -202,6 +234,8 @@ const Investments = () => {
                     period={period}
                     onSelectAsset={setSelectedId}
                     onNewAsset={openNewAsset}
+                    cashTotal={data.cash.total}
+                    onOpenCash={() => setCashOpen(true)}
                   />
                 </div>
               </div>
@@ -216,6 +250,7 @@ const Investments = () => {
         asset={assetForm.editing ? selectedAsset : null}
         onCreate={createAsset}
         onUpdate={updateAsset}
+        cash={data?.cash.by_bank ?? []}
         saving={mutations.createAsset.isPending || mutations.updateAsset.isPending}
       />
 
@@ -230,6 +265,33 @@ const Investments = () => {
         onEdit={() => setAssetForm({ open: true, editing: true })}
         onDelete={() => setConfirmDeleteAsset(true)}
         onDeleteMovement={setMovementToDelete}
+        onEditMaturity={setMaturityToEdit}
+      />
+
+      <MaturityAmountModal
+        movement={maturityToEdit}
+        onOpenChange={(open) => !open && setMaturityToEdit(null)}
+        onSubmit={updateMaturityAmount}
+        saving={mutations.updateMaturityAmount.isPending}
+      />
+
+      {data && (
+        <CashModal
+          // Stays open under the movement form (same reason as the asset detail).
+          open={cashOpen}
+          onOpenChange={setCashOpen}
+          cash={data.cash}
+          onAction={setCashKind}
+        />
+      )}
+
+      <CashMovementModal
+        open={cashKind !== null}
+        onOpenChange={(open) => !open && setCashKind(null)}
+        initialKind={cashKind ?? 'deposit'}
+        cash={data?.cash.by_bank ?? []}
+        onSubmit={addCashMovement}
+        saving={mutations.addCashMovement.isPending}
       />
 
       {selectedAsset && (
@@ -238,6 +300,7 @@ const Investments = () => {
           onOpenChange={(open) => !open && setMovementKind(null)}
           asset={selectedAsset}
           initialKind={movementKind ?? 'contribution'}
+          cashAvailable={cashOf(data?.cash.by_bank ?? [], selectedAsset.bank_code)}
           onSubmit={addMovement}
           saving={mutations.addMovement.isPending}
         />

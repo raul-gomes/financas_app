@@ -69,7 +69,14 @@ export function PortfolioKpiCards({ totals }: PortfolioKpiCardsProps) {
       id="investimentos-ancora-metricas"
       className="-mx-4 flex flex-shrink-0 scroll-mt-20 snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:mx-0 md:grid md:grid-cols-4 md:gap-4 md:overflow-visible md:px-0 md:pb-0 [&::-webkit-scrollbar]:hidden"
     >
-      <KpiCard index={0} label="Patrimônio investido" value={totals.gross} hint={`Aportado ${formatCurrency(totals.invested)}`} icon={Wallet} theme="primary" />
+      <KpiCard
+        index={0}
+        label="Patrimônio"
+        value={totals.gross}
+        hint={`Aplicado ${formatCurrency(totals.applied)} · caixa ${formatCurrency(totals.cash)}`}
+        icon={Wallet}
+        theme="primary"
+      />
       <KpiCard
         index={1}
         label="Renda fixa"

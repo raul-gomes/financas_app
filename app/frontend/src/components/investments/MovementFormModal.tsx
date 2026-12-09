@@ -8,6 +8,7 @@ import { SegmentedControl } from '@/components/ui/segmented-control';
 import { maskDateBR } from '@/components/transactions/transactionFormModel';
 import { formatCurrency } from '@/lib/format';
 import {
+  MONEY_SOURCE_LABELS,
   MOVEMENT_KIND_LABELS,
   emptyMovementForm,
   isMarketKind,
@@ -16,7 +17,7 @@ import {
   type MovementFormField,
   type MovementFormValues,
 } from '@/lib/investments';
-import type { InvestmentAsset, MovementInput, MovementKind } from '@/types/investments';
+import type { InvestmentAsset, MoneySource, MovementInput, MovementKind } from '@/types/investments';
 
 const FORM_ID = 'investment-movement-form';
 
@@ -25,27 +26,43 @@ const KIND_OPTIONS: { value: MovementKind; label: string; selectedClassName: str
   { value: 'redemption', label: MOVEMENT_KIND_LABELS.redemption, selectedClassName: 'text-destructive' },
 ];
 
+/** "Caixa (R$ 1.234,00)" / "Dinheiro novo". */
+function SOURCE_OPTIONS(cashAvailable: number): { value: MoneySource; label: string }[] {
+  return [
+    { value: 'cash', label: `${MONEY_SOURCE_LABELS.cash} (${formatCurrency(cashAvailable)})` },
+    { value: 'external', label: MONEY_SOURCE_LABELS.external },
+  ];
+}
+
 interface MovementFormModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   asset: InvestmentAsset;
   /** Kind selected when the modal opens (the detail has one button for each). */
   initialKind: MovementKind;
+  /** Cash of the asset's institution (a contribution can be paid from it). */
+  cashAvailable: number;
   onSubmit: (input: MovementInput) => void;
   saving?: boolean;
 }
 
 /** Contribution or redemption of one asset: units x price (B3/Tesouro) or an amount (CDB/LCI/LCA). */
-export function MovementFormModal({ open, onOpenChange, asset, initialKind, onSubmit, saving }: MovementFormModalProps) {
+export function MovementFormModal({ open, onOpenChange, asset, initialKind, cashAvailable, onSubmit, saving }: MovementFormModalProps) {
   const [values, setValues] = useState<MovementFormValues>(() => emptyMovementForm(new Date()));
   const [errors, setErrors] = useState<FormErrors<MovementFormField>>({});
   const market = isMarketKind(asset.kind);
 
   useEffect(() => {
     if (!open) return;
-    setValues({ ...emptyMovementForm(new Date()), kind: initialKind, unit_price: asset.last_price ? String(asset.last_price) : '' });
+    setValues({
+      ...emptyMovementForm(new Date()),
+      kind: initialKind,
+      // Defaults to the cash when the institution has money waiting there.
+      source: cashAvailable > 0 ? 'cash' : 'external',
+      unit_price: asset.last_price ? String(asset.last_price) : '',
+    });
     setErrors({});
-  }, [open, initialKind, asset.last_price]);
+  }, [open, initialKind, asset.last_price, cashAvailable]);
 
   function set<F extends MovementFormField>(field: F, value: MovementFormValues[F]) {
     setValues((current) => ({ ...current, [field]: value }));
@@ -54,7 +71,7 @@ export function MovementFormModal({ open, onOpenChange, asset, initialKind, onSu
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    const result = validateMovementForm(values, asset, new Date());
+    const result = validateMovementForm(values, asset, new Date(), cashAvailable);
     setErrors(result.errors);
     if (result.payload) onSubmit(result.payload);
   }
@@ -92,6 +109,21 @@ export function MovementFormModal({ open, onOpenChange, asset, initialKind, onSu
           aria-label="Tipo de movimento"
           fill
         />
+        {values.kind === 'contribution' ? (
+          <div className="space-y-1.5">
+            <Label>De onde vem o dinheiro?</Label>
+            <SegmentedControl
+              options={SOURCE_OPTIONS(cashAvailable)}
+              value={values.source}
+              onChange={(source) => set('source', source)}
+              aria-label="De onde vem o dinheiro"
+              fill
+            />
+            {error('source')}
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground">O valor resgatado entra no caixa de {asset.bank_name}.</p>
+        )}
         <div className="space-y-1.5">
           <Label htmlFor="movement-date">Data</Label>
           <Input

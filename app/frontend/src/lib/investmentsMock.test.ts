@@ -11,13 +11,12 @@ const sum = (values: number[]) => values.reduce((total, value) => total + value,
 const cents = (value: number) => Math.round(value * 100);
 
 describe('investments mock', () => {
-  it('serves an overview that matches the contract, with totals equal to the sum of the assets', () => {
+  it('serves an overview that matches the contract, with the applied value equal to the sum of the active assets', () => {
     const mock = createInvestmentsMock();
     const overview = portfolioOverviewSchema.parse(mock.overview(null, 'all'));
     expect(overview.as_of).toBe(MOCK_AS_OF);
     expect(overview.assets.length).toBeGreaterThanOrEqual(6);
-    expect(cents(overview.totals.gross)).toBe(cents(sum(overview.assets.map((a) => a.gross))));
-    expect(cents(overview.totals.invested)).toBe(cents(sum(overview.assets.map((a) => a.invested))));
+    expect(cents(overview.totals.applied)).toBe(cents(sum(overview.assets.map((a) => a.gross))));
     const last = overview.series[overview.series.length - 1];
     expect(last.date).toBe(MOCK_AS_OF);
     expect(cents(last.gross)).toBe(cents(overview.totals.gross));
@@ -55,12 +54,12 @@ describe('investments mock', () => {
       indexer: null,
       rate: null,
       maturity_date: null,
-      first_movement: { kind: 'contribution', date: '2026-10-01', quantity: 10, unit_price: 60, amount: null },
+      first_movement: { kind: 'contribution', source: 'external', date: '2026-10-01', quantity: 10, unit_price: 60, amount: null },
     });
     expect(created.asset).toMatchObject({ quantity: 10, average_price: 60, invested: 600 });
 
-    mock.addMovement(created.asset.id, { kind: 'contribution', date: '2026-11-01', quantity: 10, unit_price: 70, amount: null });
-    mock.addMovement(created.asset.id, { kind: 'redemption', date: '2026-12-01', quantity: 5, unit_price: 72, amount: null });
+    mock.addMovement(created.asset.id, { kind: 'contribution', source: 'external', date: '2026-11-01', quantity: 10, unit_price: 70, amount: null });
+    mock.addMovement(created.asset.id, { kind: 'redemption', source: null, date: '2026-12-01', quantity: 5, unit_price: 72, amount: null });
     const detail = investmentAssetDetailSchema.parse(mock.assetDetail(created.asset.id));
     expect(detail.asset.quantity).toBe(15);
     expect(detail.asset.average_price).toBe(65);
@@ -89,15 +88,16 @@ describe('investments mock', () => {
     const history = movementHistorySchema.parse(mock.movements({ institution: null, kind: 'all', period: 'all', cursor: null, limit: 4 }));
     expect(history.items).toHaveLength(4);
     expect(history.has_more).toBe(true);
-    expect(history.total).toBe(10);
+    // Seed: 13 asset movements (incl. one automatic maturity) + 1 cash deposit.
+    expect(history.total).toBe(14);
     const dates = history.items.map((m) => m.date);
     expect([...dates].sort().reverse()).toEqual(dates);
-    expect(history.totals.count).toBe(10);
+    expect(history.totals.count).toBe(14);
     expect(cents(history.totals.net)).toBe(cents(history.totals.contributed - history.totals.redeemed));
     expect(cents(sum(history.monthly.map((m) => m.contributed)))).toBe(cents(history.totals.contributed));
 
     const next = mock.movements({ institution: null, kind: 'all', period: 'all', cursor: history.next_cursor, limit: 100 });
-    expect(next.items).toHaveLength(6);
+    expect(next.items).toHaveLength(10);
     expect(next.has_more).toBe(false);
   });
 
@@ -119,10 +119,10 @@ describe('investments mock', () => {
   it('splits the totals in fixed and variable income and ranks the allocation by type', () => {
     const overview = portfolioOverviewSchema.parse(createInvestmentsMock().overview(null, 'all'));
     const { totals, allocation } = overview;
-    expect(cents(totals.fixed_income + totals.variable_income)).toBe(cents(totals.gross));
+    expect(cents(totals.fixed_income + totals.variable_income)).toBe(cents(totals.applied));
     expect(allocation.map((a) => a.group)).toEqual(['bank', 'tesouro', 'fii', 'fund', 'stock']);
     expect(allocation[0].label).toBe('CDB, LCI e LCA');
-    expect(cents(sum(allocation.map((a) => a.value)))).toBe(cents(totals.gross));
+    expect(cents(sum(allocation.map((a) => a.value)))).toBe(cents(totals.applied));
     expect(Math.round(sum(allocation.map((a) => a.share)))).toBe(100);
   });
 
@@ -130,5 +130,59 @@ describe('investments mock', () => {
     const nubank = createInvestmentsMock().overview('260', 'all');
     expect(nubank.allocation.map((a) => a.group)).toEqual(['bank']);
     expect(nubank.totals.variable_income).toBe(0);
+  });
+
+  it('closes a matured title with an automatic net redemption into the cash of its institution', () => {
+    const overview = portfolioOverviewSchema.parse(createInvestmentsMock().overview(null, 'all'));
+    const matured = overview.closed_assets.find((a) => a.name === 'CDB Inter 105% do CDI');
+    expect(matured).toMatchObject({ status: 'closed', closed_at: '2026-10-01', gross: 0 });
+    expect(matured?.realized?.contributed).toBe(5000);
+    expect(matured!.realized!.returned).toBeGreaterThan(5000);
+    expect(matured!.realized!.tax).toBeGreaterThan(0);
+    expect(cents(matured!.realized!.gain)).toBe(cents(matured!.realized!.returned - 5000));
+    expect(overview.assets.some((a) => a.id === matured!.id)).toBe(false);
+  });
+
+  it('keeps the cash per institution: redemptions in, contributions from cash out, deposits', () => {
+    const mock = createInvestmentsMock();
+    const cash = mock.overview(null, 'all').cash;
+    const inter = cash.by_bank.find((b) => b.bank_code === '077')!.amount;
+    const matured = mock.overview(null, 'all').closed_assets[0].realized!.returned;
+    // Inter: maturity redemption in, then a 3.000 contribution to the LCI paid from the cash.
+    expect(cents(inter)).toBe(cents(matured - 3000));
+    expect(cash.by_bank.find((b) => b.bank_code === '102')!.amount).toBe(1500);
+    expect(cash.by_bank.find((b) => b.bank_code === '208')!.amount).toBe(3310);
+    expect(cents(cash.total)).toBe(cents(sum(cash.by_bank.map((b) => b.amount))));
+  });
+
+  it('counts the cash in the portfolio and only new money as invested', () => {
+    const { totals, series } = createInvestmentsMock().overview(null, 'all');
+    expect(cents(totals.gross)).toBe(cents(totals.applied + totals.cash));
+    expect(cents(series[series.length - 1].gross)).toBe(cents(totals.gross));
+    // New money: every external contribution (9 assets) + the 1.500 deposit; the LCI 3.000 came from the cash.
+    expect(cents(series[series.length - 1].invested)).toBe(cents(totals.invested));
+    expect(cents(totals.gain)).toBe(cents(totals.gross - totals.invested));
+  });
+
+  it('applies withdrawals and balance adjustments and refuses to take more than the cash', () => {
+    const mock = createInvestmentsMock();
+    mock.addCashMovement({ kind: 'withdrawal', bank_code: '102', date: '2026-12-08', amount: 500 });
+    expect(mock.overview(null, 'all').cash.by_bank.find((b) => b.bank_code === '102')!.amount).toBe(1000);
+    mock.addCashMovement({ kind: 'adjustment', bank_code: '102', date: '2026-12-08', amount: 1234.5 });
+    expect(mock.overview(null, 'all').cash.by_bank.find((b) => b.bank_code === '102')!.amount).toBe(1234.5);
+    expect(() => mock.addCashMovement({ kind: 'withdrawal', bank_code: '102', date: '2026-12-08', amount: 99999 })).toThrow();
+    expect(() =>
+      mock.addMovement(6, { kind: 'contribution', source: 'cash', date: '2026-12-08', quantity: 1000, unit_price: 166, amount: null }),
+    ).toThrow();
+  });
+
+  it('closes a B3 asset sold out and lists the history by group', () => {
+    const mock = createInvestmentsMock();
+    mock.addMovement(7, { kind: 'redemption', source: null, date: '2026-12-08', quantity: 200, unit_price: 38, amount: null });
+    expect(mock.overview(null, 'all').closed_assets.map((a) => a.name)).toContain('Petrobras PN');
+    const cashLines = mock.movements({ institution: null, kind: 'cash', period: 'all', cursor: null, limit: 50 });
+    expect(cashLines.items.map((m) => m.kind)).toEqual(['deposit']);
+    const redemptions = mock.movements({ institution: null, kind: 'redemption', period: 'all', cursor: null, limit: 50 });
+    expect(redemptions.items.map((m) => m.kind).sort()).toEqual(['maturity', 'redemption', 'redemption']);
   });
 });

@@ -555,12 +555,20 @@ Tela da carteira (plano em `docs/plano_investimentos.md`). **Por ora sobre dados
 - `AssetDetailModal`, `AssetFormModal`, `MovementFormModal` — sobre `ResponsiveModal`; instituição pelo `BankSelect`;
   validação em `lib/investments.ts` (testada). O detalhe **fica aberto por baixo** do aporte/edição: fechar um modal
   e abrir outro no mesmo clique devolve o foco à lista e o Radix fecha o novo como "clique fora".
-- `MovementHistoryPanel` — painel lateral no formato do Extrato Financeiro: três cartões no topo (Total aportado
-  `success`, Total resgatado `destructive`, Líquido `primary`; totais do filtro inteiro vindos do backend, no estilo
-  dos cartões de KPI; decisão do dono em 2026-12-09, no lugar de entradas/saídas + faixa), título "Histórico de aportes" com
-  o filtro Todos/Aportes/Resgates e o botão "Novo" (abre o cadastro de investimento), lista com o mesmo cartão das
-  transações (ícone em caixa colorida, valor `text-lg` colorido, badges de data, banco e qtd × preço) e
-  "Carregar mais" por cursor; a linha abre o detalhe do ativo.
+- `MovementHistoryPanel` — painel lateral no formato do Extrato Financeiro: dois cartões no topo, **Aportes**
+  (aportado no filtro) e **Caixa** (saldo atual, botão que abre o `CashModal`; decisão do dono em 2026-12-09), título
+  "Histórico de aportes" com o filtro Todos/Aportes/Resgates/Caixa e o botão "Novo", lista com o mesmo cartão das
+  transações para aportes (com a origem: caixa ou dinheiro novo), resgates, resgate no vencimento e movimentos do
+  caixa (linha de caixa abre o `CashModal`), "Carregar mais" por cursor.
+- `CashModal` — "Caixa": total e saldo banco a banco (`BankLogo`), ações Depositar / Retirar / Ajustar saldo; fica
+  aberto por baixo do `CashMovementModal` (mesmo motivo do detalhe do ativo).
+- `CashMovementModal` — depositar, retirar (até o caixa da instituição) ou ajustar (campo "Saldo correto"; o backend
+  grava a diferença); validação em `validateCashForm`.
+- `MaturityAmountModal` — edita o valor do resgate automático do vencimento (o que de fato caiu na conta).
+- **Encerrados**: `AssetTabs` ganhou a terceira aba (vencidos e vendidos por completo) com "Encerrado em", aplicado,
+  devolvido, ganho realizado e IR; o `AssetDetailModal` de um encerrado mostra o resultado e esconde Aportar/Resgatar.
+- **Origem do aporte**: `MovementFormModal` e o primeiro aporte do `AssetFormModal` perguntam "De onde vem o
+  dinheiro?" (`SegmentedControl` Caixa (saldo) / Dinheiro novo; vem em Caixa quando há saldo na instituição).
 - `BalanceSummary` (`components/dashboards/BalanceSummary.tsx`) — cartões de entrada (`success`) e saída
   (`destructive`) + faixa de saldo colorida pelo sinal, com rótulos por parâmetro. Extraído do `TransactionList`
   (Entradas/Saídas/Balanço Mensal); reutilizável por outros painéis de entrada × saída.
