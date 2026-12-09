@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { ArrowDownRight, ArrowUpRight, Plus } from 'lucide-react';
-import { BalanceSummary } from '@/components/dashboards/BalanceSummary';
+import { ArrowDownRight, ArrowUpRight, Plus, Scale, type LucideIcon } from 'lucide-react';
+import { AnimatedNumber } from '@/components/AnimatedNumber';
 import { Badge } from '@/components/ui/badge';
 import { BankLogo } from '@/components/ui/bank-logo';
 import { Button } from '@/components/ui/button';
@@ -23,6 +23,40 @@ interface MovementHistoryPanelProps {
   period: PortfolioPeriod;
   onSelectAsset: (assetId: number) => void;
   onNewAsset: () => void;
+}
+
+/** Card tints and icon strength of the KPI cards of the page (and of the financial page). */
+const TOTAL_STYLES = {
+  success: { card: 'bg-success/10', icon: 'text-success/70' },
+  destructive: { card: 'bg-destructive/10', icon: 'text-destructive/70' },
+  primary: { card: 'bg-primary/10', icon: 'text-primary/70' },
+} as const;
+
+function TotalCard({
+  label,
+  value,
+  icon: Icon,
+  tone,
+  index,
+}: {
+  label: string;
+  value: number;
+  icon: LucideIcon;
+  tone: keyof typeof TOTAL_STYLES;
+  index: number;
+}) {
+  const styles = TOTAL_STYLES[tone];
+  return (
+    <li className={cn('rounded-lg p-3 shadow-card', styles.card)}>
+      <div className="flex items-start justify-between gap-1">
+        <p className="text-xs text-muted-foreground">{label}</p>
+        <Icon className={cn('h-4 w-4 shrink-0', styles.icon)} aria-hidden="true" />
+      </div>
+      <span className="mt-1 block text-base font-bold tabular-nums text-foreground sm:text-lg">
+        <AnimatedNumber value={value} withDelay={100 + index * 150} />
+      </span>
+    </li>
+  );
 }
 
 function Row({ movement: m, onSelectAsset }: { movement: MovementHistoryItem; onSelectAsset: (id: number) => void }) {
@@ -70,9 +104,9 @@ function Row({ movement: m, onSelectAsset }: { movement: MovementHistoryItem; on
 }
 
 /**
- * Side panel of the investments page, in the same shape as the Extrato Financeiro panel of
- * the financial page: contributed/redeemed cards and the net line on top (totals of the whole
- * filter, from the backend), then the title with the kind filter and "Novo", then the list.
+ * Side panel of the investments page, shaped like the Extrato Financeiro panel of the financial
+ * page: three total cards on top (contributed, redeemed, net; totals of the whole filter, from
+ * the backend), then the title with the kind filter and "Novo", then the list.
  */
 export function MovementHistoryPanel({ institution, period, onSelectAsset, onNewAsset }: MovementHistoryPanelProps) {
   const [kind, setKind] = useState<MovementFilter>('all');
@@ -83,14 +117,11 @@ export function MovementHistoryPanel({ institution, period, onSelectAsset, onNew
 
   return (
     <section aria-labelledby="movement-history-title" className="flex h-full min-h-0 flex-col p-6">
-      <BalanceSummary
-        inLabel="Aportado"
-        inValue={totals?.contributed ?? 0}
-        outLabel="Resgatado"
-        outValue={totals?.redeemed ?? 0}
-        balanceLabel="Líquido no período"
-        balance={totals?.net ?? 0}
-      />
+      <ul aria-label="Totais do histórico" className="mb-4 grid grid-cols-3 gap-2 sm:gap-3">
+        <TotalCard index={0} label="Total aportado" value={totals?.contributed ?? 0} icon={ArrowUpRight} tone="success" />
+        <TotalCard index={1} label="Total resgatado" value={totals?.redeemed ?? 0} icon={ArrowDownRight} tone="destructive" />
+        <TotalCard index={2} label="Líquido" value={totals?.net ?? 0} icon={Scale} tone="primary" />
+      </ul>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>

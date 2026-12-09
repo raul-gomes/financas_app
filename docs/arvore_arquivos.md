@@ -218,7 +218,7 @@ financas_app/
 │       │   │   │   ├── PaymentKpiCards.test.tsx # Testes dos KPIs (totais, carrossel, detalhe por banco vindo do servidor, parcelas, estouro do limite)
 │       │   │   │   ├── FixedVariableCard.tsx    # Card Gastos Fixos vs Variáveis (extraído do FinancialDashboard)
 │       │   │   │   ├── FinancialMobile.tsx      # /financial abaixo de md: mês no topo, chips de seção, KPIs, gráfico de 6 meses, lançamentos por dia, categorias
-│       │   │   │   ├── BalanceSummary.tsx       # Cartões de entrada/saída + faixa de saldo (Extrato Financeiro e histórico de aportes) (+ teste)
+│       │   │   │   ├── BalanceSummary.tsx       # Cartões de entrada/saída + faixa de saldo, extraído do Extrato Financeiro (+ teste)
 │       │   │   │   ├── OverviewDashboard.tsx    # Dashboard geral da página inicial: indicadores, progresso mês, cartão (badge "Estourando" e tone 80/100), status limites, parcelas, recorrentes, metas/compras (admin); dados via useOverviewQuery (react-query)
 │       │   │   │   ├── OverviewDashboard.test.tsx # Testes do dashboard geral (render, refetch por entidade, cache ao voltar de filtro, esqueleto/erro, isAdmin, badge cartão estourando)
 │       │   │   │   ├── OverviewMobile.tsx       # Início no mobile (cards do mock): Ambos/PF/PJ, saldo do mês, progresso + cartão, perto do limite, a pagar, parcelas, metas/compras (admin) com "Ver tudo"
@@ -253,7 +253,7 @@ financas_app/
 │       │   │   │   ├── AssetDetailModal.tsx      # Detalhe do ativo: valores, movimentos, Aportar/Resgatar/Editar/Excluir
 │       │   │   │   ├── AssetFormModal.tsx        # Novo investimento (tipo, instituição, código/título ou indexador, primeiro aporte) e edição
 │       │   │   │   ├── MovementFormModal.tsx     # Aporte/resgate: quantidade x preço (B3/Tesouro) ou valor (CDB/LCI/LCA)
-│       │   │   │   ├── MovementHistoryPanel.tsx  # Painel lateral no formato do Extrato Financeiro: BalanceSummary (aportado/resgatado/líquido) no topo, filtro, "Novo", lista e "Carregar mais" (+ teste)
+│       │   │   │   ├── MovementHistoryPanel.tsx  # Painel lateral no formato do Extrato Financeiro: cartões Total aportado / Total resgatado / Líquido no topo, filtro, "Novo", lista e "Carregar mais" (+ teste)
 │       │   │   │   └── InvestmentTable.tsx       # LEGADO sem uso (modelo antigo `Investment`); remover junto com os diálogos antigos
 │       │   │   │
 │       │   │   ├── brand/                      # Marca

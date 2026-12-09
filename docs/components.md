@@ -555,11 +555,12 @@ Tela da carteira (plano em `docs/plano_investimentos.md`). **Por ora sobre dados
 - `AssetDetailModal`, `AssetFormModal`, `MovementFormModal` — sobre `ResponsiveModal`; instituição pelo `BankSelect`;
   validação em `lib/investments.ts` (testada). O detalhe **fica aberto por baixo** do aporte/edição: fechar um modal
   e abrir outro no mesmo clique devolve o foco à lista e o Radix fecha o novo como "clique fora".
-- `MovementHistoryPanel` — painel lateral no formato do Extrato Financeiro: `BalanceSummary` no topo (Aportado /
-  Resgatado / "Líquido no período", totais do filtro inteiro vindos do backend), título "Histórico de aportes" com
+- `MovementHistoryPanel` — painel lateral no formato do Extrato Financeiro: três cartões no topo (Total aportado
+  `success`, Total resgatado `destructive`, Líquido `primary`; totais do filtro inteiro vindos do backend, no estilo
+  dos cartões de KPI; decisão do dono em 2026-12-09, no lugar de entradas/saídas + faixa), título "Histórico de aportes" com
   o filtro Todos/Aportes/Resgates e o botão "Novo" (abre o cadastro de investimento), lista com o mesmo cartão das
   transações (ícone em caixa colorida, valor `text-lg` colorido, badges de data, banco e qtd × preço) e
   "Carregar mais" por cursor; a linha abre o detalhe do ativo.
 - `BalanceSummary` (`components/dashboards/BalanceSummary.tsx`) — cartões de entrada (`success`) e saída
   (`destructive`) + faixa de saldo colorida pelo sinal, com rótulos por parâmetro. Extraído do `TransactionList`
-  (Entradas/Saídas/Balanço Mensal) e usado também no histórico de aportes; mudar aqui muda as duas telas.
+  (Entradas/Saídas/Balanço Mensal); reutilizável por outros painéis de entrada × saída.

@@ -27,9 +27,13 @@ describe('MovementHistoryPanel', () => {
     const list = await screen.findByRole('list', { name: 'Histórico de aportes e resgates' });
     expect(within(list).getAllByRole('listitem')).toHaveLength(4);
     expect(screen.getByText('10 movimentos')).toBeInTheDocument();
-    expect(screen.getByText('Aportado')).toBeInTheDocument();
-    expect(screen.getByText('Resgatado')).toBeInTheDocument();
-    expect(screen.getByText(/^Líquido no período: R\$/)).toBeInTheDocument();
+    const cards = screen.getByRole('list', { name: 'Totais do histórico' });
+    expect(within(cards).getAllByRole('listitem').map((card) => card.querySelector('p')?.textContent)).toEqual([
+      'Total aportado',
+      'Total resgatado',
+      'Líquido',
+    ]);
+    expect(screen.queryByText(/Líquido no período/)).not.toBeInTheDocument();
   });
 
   it('loads the next page', async () => {
