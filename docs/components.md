@@ -529,8 +529,12 @@ Usado em `/investments`, `/configuracoes` e `/recorrentes`; `BankExtract` e `Lim
 Tela da carteira (plano em `docs/plano_investimentos.md`). **Por ora sobre dados de exemplo**
 (`lib/investmentsMock.ts`, com faixa "Dados de exemplo" na página); o contrato Zod já é o do backend.
 
-- `PortfolioChart` — gráfico de evolução em SVG com escalas do D3 calculadas no React (sem manipular o DOM):
-  área `primary` = valor bruto, linha tracejada `muted-foreground` = aportado. `viewBox` esticado com
+- `PortfolioChart` — gráfico de evolução em SVG com escalas do D3 calculadas no React (sem manipular o DOM), na
+  forma "ênfase" da skill dataviz: valor bruto em `chart-accent` (linha 2px + área a 10%), aportado em `chart-muted`
+  (linha 2px contínua; tracejado lê como projeção). Grade em hairline, marcadores de 8px com anel na cor da superfície,
+  "Ver como tabela" (fechamentos do mês) como gêmeo sem cor. Tokens `--chart-accent`/`--chart-muted` (claro
+  `#2378b8`/`#9aa5b5`, escuro `#5aa6dc`/`#5f6878`) validados com `validate_palette.js`: o `primary` da marca fica
+  perto demais do cinza (ΔE 7,6) para separar as duas séries. `viewBox` esticado com
   `vector-effect: non-scaling-stroke`; rótulos dos eixos em HTML (não distorcem). Toque, mouse ou setas
   escolhem o dia, lido na linha `role="status"` abaixo (padrão do `MonthlyBarsChart`).
 - `PortfolioSummary` — 4 `StatCard` (valor atual, aportado, rendimento com tom `success`/`destructive`, líquido estimado).
@@ -540,3 +544,10 @@ Tela da carteira (plano em `docs/plano_investimentos.md`). **Por ora sobre dados
   validação em `lib/investments.ts` (testada). O detalhe **fica aberto por baixo** do aporte/edição: fechar um modal
   e abrir outro no mesmo clique devolve o foco à lista e o Radix fecha o novo como "clique fora".
 - Filtro por instituição: `ChipGroup` ("Todas" + instituições); período do gráfico: `SegmentedControl` compacto (1M/6M/1A/Tudo).
+- `MovementHistoryTable` — histórico de aportes e resgates de todos os ativos (contrato `GET /investments/movements`):
+  tabela no desktop, linhas empilhadas no celular, filtro Todos/Aportes/Resgates, totais do filtro inteiro no rodapé,
+  "Carregar mais" por cursor; o nome do ativo abre o detalhe. Recebe instituição e período da linha de filtros da página.
+- **Protótipo de layout (descartável):** `/investments?variant=A|B|C|D` com a barra `PrototypeSwitcher` (só em dev).
+  A = clássico do esqueleto antigo com as correções da dataviz, B = destaque + instituições como filtro ao lado,
+  C = planilha (barra segmentada de alocação, aportes por mês, tabela ordenável), D = layout atual. A variante C usa
+  hex da paleta de referência da dataviz (validada) em vez de tokens: virar token se ela vencer.

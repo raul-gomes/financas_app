@@ -81,6 +81,8 @@ export const queryKeys = {
     overview: (institution: string | null, period: string) =>
       ['investments', 'overview', institution ?? 'all', period] as const,
     asset: (id: number) => ['investments', 'asset', id] as const,
+    movements: (institution: string | null, kind: string, period: string) =>
+      ['investments', 'movements', institution ?? 'all', kind, period] as const,
     lookup: (kind: string, query: string) => ['investments', 'lookup', kind, query] as const,
   },
   settings: {

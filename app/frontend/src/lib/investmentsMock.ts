@@ -18,6 +18,8 @@ import type {
   InvestmentAsset,
   InvestmentAssetDetail,
   InvestmentMovement,
+  MovementFilter,
+  MovementHistory,
   MovementInput,
   PortfolioOverview,
   PortfolioPeriod,
@@ -95,6 +97,21 @@ function isoFromDayNumber(day: number): string {
 function minusMonths(iso: string, months: number): string {
   const [y, m, d] = iso.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1 - months, d)).toISOString().slice(0, 10);
+}
+
+/** "YYYY-MM" months from `first` to `last`, inclusive. */
+function monthsBetween(first: string, last: string): string[] {
+  const months: string[] = [];
+  let [year, month] = first.split('-').map(Number);
+  for (let key = first; key <= last; key = `${year}-${String(month).padStart(2, '0')}`) {
+    months.push(key);
+    month += 1;
+    if (month > 12) {
+      month = 1;
+      year += 1;
+    }
+  }
+  return months;
 }
 
 function annualRate(indexer: Indexer, rate: number): number {
@@ -334,6 +351,71 @@ export function createInvestmentsMock() {
       const asset = find(id);
       asset.movements = asset.movements.filter((m) => m.id !== movementId);
       return detail(asset);
+    },
+
+    movements(filter: {
+      institution: string | null;
+      kind: MovementFilter;
+      period: PortfolioPeriod;
+      cursor: string | null;
+      limit: number;
+    }): MovementHistory {
+      const since = filter.period === 'all' ? '' : minusMonths(MOCK_AS_OF, PERIOD_MONTHS[filter.period]);
+      const rows = assets
+        .filter((a) => !filter.institution || a.bank_code === filter.institution)
+        .flatMap((a) =>
+          a.movements.map((m) => ({
+            ...m,
+            asset_id: a.id,
+            asset_name: a.name,
+            asset_kind: a.kind,
+            ticker: a.ticker,
+            bank_code: a.bank_code,
+            bank_name: BANK_NAMES[a.bank_code] ?? `Banco ${a.bank_code}`,
+          })),
+        )
+        .filter((m) => (filter.kind === 'all' || m.kind === filter.kind) && m.date >= since)
+        .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+
+      // Every month of the window, so a month without contributions shows as zero (constancy).
+      const byMonth = new Map<string, { contributed: number; redeemed: number }>();
+      const firstMonth = (since || rows[rows.length - 1]?.date || MOCK_AS_OF).slice(0, 7);
+      for (const month of monthsBetween(firstMonth, MOCK_AS_OF.slice(0, 7))) {
+        byMonth.set(month, { contributed: 0, redeemed: 0 });
+      }
+      let contributed = 0;
+      let redeemed = 0;
+      for (const m of rows) {
+        const month = m.date.slice(0, 7);
+        const bucket = byMonth.get(month) ?? { contributed: 0, redeemed: 0 };
+        if (m.kind === 'contribution') {
+          bucket.contributed += m.amount;
+          contributed += m.amount;
+        } else {
+          bucket.redeemed += m.amount;
+          redeemed += m.amount;
+        }
+        byMonth.set(month, bucket);
+      }
+
+      const start = filter.cursor ? Number(filter.cursor) : 0;
+      const end = start + filter.limit;
+      return {
+        items: rows.slice(start, end),
+        totals: {
+          contributed: round2(contributed),
+          redeemed: round2(redeemed),
+          net: round2(contributed - redeemed),
+          count: rows.length,
+        },
+        monthly: [...byMonth.entries()]
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([month, v]) => ({ month, contributed: round2(v.contributed), redeemed: round2(v.redeemed) })),
+        total: rows.length,
+        limit: filter.limit,
+        has_more: end < rows.length,
+        next_cursor: end < rows.length ? String(end) : null,
+      };
     },
 
     lookup(kind: AssetKind, query: string): AssetLookupItem[] {

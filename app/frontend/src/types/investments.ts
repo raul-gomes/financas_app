@@ -6,6 +6,8 @@ import type {
   investmentAssetDetailSchema,
   investmentAssetSchema,
   investmentMovementSchema,
+  movementFilterSchema,
+  movementHistorySchema,
   movementKindSchema,
   portfolioOverviewSchema,
   portfolioPeriodSchema,
@@ -20,6 +22,9 @@ export type InvestmentMovement = z.infer<typeof investmentMovementSchema>;
 export type InvestmentAssetDetail = z.infer<typeof investmentAssetDetailSchema>;
 export type PortfolioOverview = z.infer<typeof portfolioOverviewSchema>;
 export type PortfolioPoint = PortfolioOverview['series'][number];
+export type MovementFilter = z.infer<typeof movementFilterSchema>;
+export type MovementHistory = z.infer<typeof movementHistorySchema>;
+export type MovementHistoryItem = MovementHistory['items'][number];
 export type AssetLookupItem = z.infer<typeof assetLookupSchema>[number];
 
 /** Movement as sent to the API: units + unit price (B3/Tesouro) or an amount (CDB/LCI/LCA). */

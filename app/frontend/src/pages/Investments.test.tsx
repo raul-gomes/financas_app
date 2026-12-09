@@ -2,7 +2,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { renderWithQuery } from '@/test/queryWrapper';
 import { createInvestmentsMock, type InvestmentsMock } from '@/lib/investmentsMock';
-import Investments from './Investments';
+import { MemoryRouter } from 'react-router';
+import InvestmentsPage from './Investments';
+
+// The tests drive the current layout (D); A-C are throwaway prototype variants.
+const Investments = () => (
+  <MemoryRouter initialEntries={['/investments?variant=D']}>
+    <InvestmentsPage />
+  </MemoryRouter>
+);
 
 let mock: InvestmentsMock;
 const mockToast = vi.fn();
@@ -17,6 +25,7 @@ vi.mock('@/services/investmentService', () => ({
     addMovement: async (id: number, input: Parameters<InvestmentsMock['addMovement']>[1]) => mock.addMovement(id, input),
     deleteMovement: async (id: number, movementId: number) => mock.deleteMovement(id, movementId),
     lookup: async (kind: 'stock', query: string) => mock.lookup(kind, query),
+    getMovements: async (filter: Parameters<InvestmentsMock['movements']>[0]) => mock.movements(filter),
   },
 }));
 
@@ -51,15 +60,15 @@ describe('Investments page', () => {
 
   it('filters everything by institution', async () => {
     renderWithQuery(<Investments />);
-    await screen.findByText('Petrobras PN');
+    await screen.findAllByText('Petrobras PN');
     fireEvent.click(screen.getByRole('radio', { name: /Nubank/ }));
     await waitFor(() => expect(screen.queryByText('Petrobras PN')).not.toBeInTheDocument());
-    expect(screen.getByText('CDB Nubank 110% do CDI')).toBeInTheDocument();
+    expect(screen.getAllByText('CDB Nubank 110% do CDI').length).toBeGreaterThan(0);
   });
 
   it('opens an asset and registers a contribution', async () => {
     renderWithQuery(<Investments />);
-    fireEvent.click(await screen.findByText('Petrobras PN'));
+    fireEvent.click((await screen.findAllByText('Petrobras PN'))[0]);
     const detail = await screen.findByRole('dialog');
     expect(await within(detail).findByText('Movimentos')).toBeInTheDocument();
     fireEvent.click(within(detail).getByRole('button', { name: /Aportar/ }));
@@ -74,7 +83,7 @@ describe('Investments page', () => {
 
   it('refuses to sell more units than held', async () => {
     renderWithQuery(<Investments />);
-    fireEvent.click(await screen.findByText('Petrobras PN'));
+    fireEvent.click((await screen.findAllByText('Petrobras PN'))[0]);
     fireEvent.click(await within(await screen.findByRole('dialog')).findByRole('button', { name: /Resgatar/ }));
     const form = await screen.findByRole('dialog', { name: /Resgate · Petrobras PN/ });
     fireEvent.change(within(form).getByLabelText('Quantidade'), { target: { value: '500' } });
@@ -92,7 +101,7 @@ describe('Investments page', () => {
     fireEvent.change(within(form).getByLabelText('Valor aplicado'), { target: { value: '5000' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Salvar' }));
 
-    expect(await screen.findByText('CDB 120% do CDI')).toBeInTheDocument();
+    expect((await screen.findAllByText('CDB 120% do CDI')).length).toBeGreaterThan(0);
     expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Investimento cadastrado' }));
   });
 

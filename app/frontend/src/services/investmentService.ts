@@ -3,6 +3,7 @@ import { parseApi } from '@/lib/parse';
 import {
   assetLookupSchema,
   investmentAssetDetailSchema,
+  movementHistorySchema,
   portfolioOverviewSchema,
 } from '@/schemas/investments';
 import type {
@@ -11,6 +12,8 @@ import type {
   AssetLookupItem,
   AssetUpdateInput,
   InvestmentAssetDetail,
+  MovementFilter,
+  MovementHistory,
   MovementInput,
   PortfolioOverview,
   PortfolioPeriod,
@@ -57,6 +60,17 @@ export class InvestmentService {
   /** `DELETE /investments/assets/{id}/movements/{movementId}` */
   static async deleteMovement(id: number, movementId: number): Promise<InvestmentAssetDetail> {
     return parseApi(investmentAssetDetailSchema, mock.deleteMovement(id, movementId), 'excluir movimento');
+  }
+
+  /** `GET /investments/movements?institution=&kind=&period=&cursor=&limit=` */
+  static async getMovements(filter: {
+    institution: string | null;
+    kind: MovementFilter;
+    period: PortfolioPeriod;
+    cursor: string | null;
+    limit: number;
+  }): Promise<MovementHistory> {
+    return parseApi(movementHistorySchema, mock.movements(filter), 'buscar histórico de aportes');
   }
 
   /** `GET /investments/lookup?kind=&q=` */

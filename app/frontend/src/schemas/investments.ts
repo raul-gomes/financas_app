@@ -90,3 +90,31 @@ export const investmentAssetDetailSchema = z.object({
 export const assetLookupSchema = z.array(
   z.object({ ticker: z.string(), name: z.string(), kind: assetKindSchema, last_price: z.number() }),
 );
+
+/** Movement filter of the history table. */
+export const MOVEMENT_FILTERS = ['all', 'contribution', 'redemption'] as const;
+export const movementFilterSchema = z.enum(MOVEMENT_FILTERS);
+
+/**
+ * `GET /investments/movements?institution=&kind=&period=&cursor=&limit=`: contributions and
+ * redemptions of every asset, newest first, with the totals and monthly sums of the whole
+ * filter (not only of the page) so the footer and the chart agree with the table.
+ */
+export const movementHistorySchema = z.object({
+  items: z.array(
+    investmentMovementSchema.extend({
+      asset_id: z.number(),
+      asset_name: z.string(),
+      asset_kind: assetKindSchema,
+      ticker: z.string().nullable(),
+      bank_code: z.string(),
+      bank_name: z.string(),
+    }),
+  ),
+  totals: z.object({ contributed: z.number(), redeemed: z.number(), net: z.number(), count: z.number() }),
+  monthly: z.array(z.object({ month: z.string().regex(/^\d{4}-\d{2}$/), contributed: z.number(), redeemed: z.number() })),
+  total: z.number(),
+  limit: z.number(),
+  has_more: z.boolean(),
+  next_cursor: z.string().nullable(),
+});

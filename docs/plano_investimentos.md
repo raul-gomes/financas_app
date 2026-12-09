@@ -74,6 +74,10 @@ Instituição nova: cria um `user_banks` do usuário (sem código Febraban quand
   série do gráfico (`date`, `invested`, `gross`), lista de ativos com rentabilidade e data da cotação, e as
   instituições do filtro. Uma chamada por tela.
 - `POST/PUT/DELETE /investments/assets`, `POST/DELETE /investments/assets/{id}/movements`.
+- `GET /investments/movements?institution=&kind=&period=&cursor=&limit=` — histórico de aportes e resgates de todos
+  os ativos (mais novo primeiro, página por cursor), com totais (aportado, resgatado, líquido, quantidade) e somas
+  por mês de **todo o filtro**, incluindo meses zerados (decisão do dono, 2026-12-09: "tabela de aportes" com
+  aportes e resgates juntos).
 - `GET /investments/lookup?kind=&q=` — busca de ticker (B3) e lista de títulos do Tesouro para o cadastro.
 
 ## Ordem de entrega (front primeiro)

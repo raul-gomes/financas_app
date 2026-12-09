@@ -1,10 +1,11 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/lib/queryKeys';
 import { InvestmentService } from '@/services/investmentService';
 import type {
   AssetCreateInput,
   AssetKind,
   AssetUpdateInput,
+  MovementFilter,
   MovementInput,
   PortfolioPeriod,
 } from '@/types/investments';
@@ -27,6 +28,21 @@ export function useInvestmentAsset(id: number | null) {
     queryKey: queryKeys.investments.asset(id ?? 0),
     queryFn: () => InvestmentService.getAsset(id as number),
     enabled: id !== null,
+  });
+}
+
+/** Page size of the movement history ("Carregar mais" brings the next one). */
+export const MOVEMENT_HISTORY_PAGE_SIZE = 20;
+
+/** Contribution/redemption history of the filtered portfolio, newest first, paged by cursor. */
+export function useMovementHistory(institution: string | null, kind: MovementFilter, period: PortfolioPeriod) {
+  return useInfiniteQuery({
+    queryKey: queryKeys.investments.movements(institution, kind, period),
+    queryFn: ({ pageParam }) =>
+      InvestmentService.getMovements({ institution, kind, period, cursor: pageParam, limit: MOVEMENT_HISTORY_PAGE_SIZE }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.next_cursor,
+    placeholderData: keepPreviousData,
   });
 }
 

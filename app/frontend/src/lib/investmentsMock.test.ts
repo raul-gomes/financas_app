@@ -3,6 +3,7 @@ import { createInvestmentsMock, MOCK_AS_OF } from './investmentsMock';
 import {
   assetLookupSchema,
   investmentAssetDetailSchema,
+  movementHistorySchema,
   portfolioOverviewSchema,
 } from '@/schemas/investments';
 
@@ -81,5 +82,37 @@ describe('investments mock', () => {
     const b3 = assetLookupSchema.parse(mock.lookup('fii', 'hg'));
     expect(b3.map((item) => item.ticker)).toContain('HGLG11');
     expect(mock.lookup('tesouro', '').every((item) => item.kind === 'tesouro')).toBe(true);
+  });
+
+  it('lists the movement history newest first with totals and monthly sums of the whole filter', () => {
+    const mock = createInvestmentsMock();
+    const history = movementHistorySchema.parse(mock.movements({ institution: null, kind: 'all', period: 'all', cursor: null, limit: 4 }));
+    expect(history.items).toHaveLength(4);
+    expect(history.has_more).toBe(true);
+    expect(history.total).toBe(10);
+    const dates = history.items.map((m) => m.date);
+    expect([...dates].sort().reverse()).toEqual(dates);
+    expect(history.totals.count).toBe(10);
+    expect(cents(history.totals.net)).toBe(cents(history.totals.contributed - history.totals.redeemed));
+    expect(cents(sum(history.monthly.map((m) => m.contributed)))).toBe(cents(history.totals.contributed));
+
+    const next = mock.movements({ institution: null, kind: 'all', period: 'all', cursor: history.next_cursor, limit: 100 });
+    expect(next.items).toHaveLength(6);
+    expect(next.has_more).toBe(false);
+  });
+
+  it('filters the history by institution, kind and period', () => {
+    const mock = createInvestmentsMock();
+    const btgRedemptions = mock.movements({ institution: '208', kind: 'redemption', period: 'all', cursor: null, limit: 50 });
+    expect(btgRedemptions.items.map((m) => m.asset_name)).toEqual(['Tesouro Selic 2029']);
+    expect(btgRedemptions.totals.contributed).toBe(0);
+    const lastMonth = mock.movements({ institution: null, kind: 'all', period: '1m', cursor: null, limit: 50 });
+    expect(lastMonth.items.every((m) => m.date >= '2026-11-08')).toBe(true);
+  });
+
+  it('returns every month of the period in the monthly sums, zero when nothing moved', () => {
+    const half = createInvestmentsMock().movements({ institution: null, kind: 'contribution', period: '6m', cursor: null, limit: 50 });
+    expect(half.monthly.map((m) => m.month)).toEqual(['2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12']);
+    expect(half.monthly.find((m) => m.month === '2026-10')).toEqual({ month: '2026-10', contributed: 0, redeemed: 0 });
   });
 });
