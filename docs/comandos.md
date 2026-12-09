@@ -12,6 +12,13 @@ comando? Atualize este arquivo no mesmo commit. Segredos ficam no EnvVault: use
 | `docker compose logs -f backend` | Acompanhar o backend (troque por `frontend`, `nginx`, `db`). |
 | `docker compose down` | Parar tudo (o volume `postgres-data` continua). |
 | `docker exec financas-web sh -c "cd /app && npm run test"` | Testes do frontend dentro do container. |
+| `supabase start -x studio,vector,realtime,imgproxy,supavisor` | Subir o **Supabase local** (login do app; API em `:64321`, e-mails em `:64324`). O `/projeto financas_app` já faz isso (e para o Supabase dos outros projetos). Sem ele o login mostra "failed to fetch". Use a CLI 3.5 do Node 24. |
+| `supabase stop` | Parar o Supabase local (os dados ficam no volume `supabase_db_financas_app`). |
+| `http://127.0.0.1:8087` | Acessar o app quando `localhost:8087` der **400 "Request Header Or Cookie Too Large"** (cookies de outros projetos em `localhost` passam do limite do nginx; `127.0.0.1` tem cookies próprios). |
+
+Conta de teste **local** com papel `admin`: `admin.teste@placo.local`; a senha está em
+`.private/conta-teste-local.txt` (fora do git). Criada pela API admin do Supabase local e promovida com
+`update users set role = 'admin'` no banco do app (o papel só muda por promoção manual).
 
 ## Produção, backup e nginx
 
