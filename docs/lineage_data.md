@@ -2,8 +2,8 @@
 
 > Documento de linhagem (lineage) dos dados: origem, transformações, armazenamento e consumo.
 >
-> **Última atualização:** 2026-11-15
-> **Head do Alembic:** `c5d6e7f8a9b0` (29 migrações)
+> **Última atualização:** 2026-12-09
+> **Head do Alembic:** `d7e8f9a0b1c2` (30 migrações)
 >
 > ⚠️ **Manutenção obrigatória**: qualquer alteração em models (`app/db/models/`), migrações
 > (`app/db/migrations/versions/`), repositories ou rotas que mude o fluxo de dados deve
@@ -179,6 +179,27 @@ Constraint única: `uq_limit_alerts_user_cat_month_threshold` `(user_id, categor
 `EMAIL_ALERTS_ENABLED`). A tabela **só é escrita pelo job/serviço de notificações** — nunca por input do usuário.
 
 ---
+
+### 2.9 Carteira de investimentos (`app/db/models/investment.py`; plano em `docs/plano_investimentos.md`)
+
+Dados do usuário (sempre filtrados por `user_id`, `ON DELETE CASCADE` com `users`):
+
+| Tabela | Conteúdo |
+| --- | --- |
+| `investment_assets` (`InvestmentAssetORM`) | posição: `kind` (cdb/lci/lca/tesouro/stock/fii/etf/bdr), `name`, `ticker` (código B3 ou título do Tesouro), `bank_code` (instituição), `indexer` (cdi/ipca/prefixed), `rate`, `maturity_date`, `currency` (BRL) |
+| `investment_movements` (`InvestmentMovementORM`) | aporte/resgate do ativo (`asset_id` CASCADE): `kind`, `source` (cash/external, aportes), `automatic` (resgate do vencimento lançado pela rotina), `closes` (resgate que encerrou: vencimento ou "Tudo"), `date`, `quantity`, `unit_price` (Numeric 20,8), `amount` (Numeric 18,2); índice `(user_id, date)` |
+| `investment_cash_movements` (`InvestmentCashMovementORM`) | caixa por instituição: `bank_code`, `kind` (deposit/withdrawal/adjustment), `date`, `delta` com sinal (o ajuste grava a diferença); índice `(user_id, bank_code)` |
+
+Dados públicos de mercado (sem `user_id`, gravados só pela rotina da meia-noite):
+
+| Tabela | Conteúdo |
+| --- | --- |
+| `market_quotes` (`MarketQuoteORM`) | fechamento diário: `source` (brapi/tesouro), `symbol`, `date`, `price`; único `(source, symbol, date)` |
+| `index_rates` (`IndexRateORM`) | `series` cdi (taxa diária %, SGS 12) ou ipca (mensal %, SGS 433, no 1º dia do mês), `date`, `value`; único `(series, date)` |
+| `market_assets` (`MarketAssetORM`) | catálogo do formulário: códigos B3 e títulos do Tesouro (`source`, `symbol`, `name`, `kind`, `maturity_date`, `last_price`); único `(source, symbol)` |
+
+O caixa e o "dinheiro novo" não têm tabela própria: saem de `investment_movements` + `investment_cash_movements`
+(regras em `docs/regras_negocio.md` §3.9).
 
 ## 3. Fontes de Dados (entradas)
 
@@ -357,7 +378,8 @@ Cadeia linear (root → head):
 | 26 | `b8c9d0e1f2a3` | encrypt_pluggy_api_key (S2) | Só dados: cifra com Fernet os `users.pluggy_api_key` em texto puro (idempotente: pula valores `gAAAAA…`; exige `PLUGGY_KEY_ENCRYPTION_KEYS` só se houver o que cifrar); downgrade decifra. Sem mudança de tipo (VARCHAR sem limite). Também: `c9d0e1f2a3b4` ganhou id próprio (antes duplicava `a7b8c9d0e1f2`, e o Alembic via dois heads) |
 | 27 | `a2b3c4d5e6f7` | align_indexes_with_models | Renomeia `ix_contas_recorrentes_group_id`/`_id` e `ix_transacoes_conta_recorrente_id` para os nomes dos models; remove o duplicado `idx_transacoes_group`. Os índices compostos passaram a ser declarados nos models (`alembic check` zerado) |
 | 28 | `b3c4d5e6f7a8` | drop_users_password_hash | Remove `users.password_hash` (legado, nunca lido); o downgrade recria a coluna nullable (S8) |
-| 29 | `c5d6e7f8a9b0` | add_external_id_to_transacoes (**HEAD**) | `transacoes.external_id` (String 64) e `external_source` (String 16), ambos NULL; índice único parcial `uq_transacoes_user_external` em `(user_id, external_source, external_id)` onde `external_id IS NOT NULL` (dedupe do sync Pluggy) |
+| 29 | `c5d6e7f8a9b0` | add_external_id_to_transacoes | `transacoes.external_id` (String 64) e `external_source` (String 16), ambos NULL; índice único parcial `uq_transacoes_user_external` em `(user_id, external_source, external_id)` onde `external_id IS NOT NULL` (dedupe do sync Pluggy) |
+| 30 | `d7e8f9a0b1c2` | create_investment_tables (**HEAD**) | `investment_assets`, `investment_movements`, `investment_cash_movements` (usuário) e `market_quotes`, `index_rates`, `market_assets` (mercado); valores em Numeric |
 
 ---
 
