@@ -136,7 +136,8 @@ SQL
 cmd_update() {
   local tag="${1:?uso: $0 update <tag, ex.: v1.0.1>}"
   load_env
-  [[ -z "$(git -C "$REPO_DIR" status --porcelain)" ]] || die "a pasta da instância tem mudanças locais; ela não é lugar de editar código"
+  # Only tracked files count: runtime files (Supabase temp dirs, logs) must not block an update.
+  [[ -z "$(git -C "$REPO_DIR" status --porcelain --untracked-files=no)" ]] || die "a pasta da instância tem mudanças locais; ela não é lugar de editar código"
   cmd_backup
   git -C "$REPO_DIR" fetch --tags --quiet origin
   git -C "$REPO_DIR" -c advice.detachedHead=false checkout --quiet "$tag"

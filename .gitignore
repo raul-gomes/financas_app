@@ -72,3 +72,7 @@ Thumbs.db
 # Runtime/build artifacts
 logs/
 *.tsbuildinfo
+
+# Supabase CLI runtime files (dev and home instance)
+**/supabase/.branches/
+**/supabase/.temp/
