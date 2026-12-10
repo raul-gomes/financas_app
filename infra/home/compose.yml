@@ -1,0 +1,104 @@
+# HOME instance of Placo (docs/instalacao_casa.md): the app the family uses on the home Wi-Fi,
+# running beside the dev stack without sharing anything with it (own project name, container
+# names, port and volumes). Driven by scripts/placo-casa.sh, which also starts the home Supabase
+# (login only; the data lives in this Postgres) and passes its public key.
+#
+# Values come from the instance env file (outside the repository, mode 600):
+#   POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB, HOST_IP, PLACO_PORT
+# and SUPABASE_ANON_KEY, exported by the script from `supabase status`.
+name: placo-casa
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: placo-casa-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set in the instance env file}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in the instance env file}
+      POSTGRES_DB: ${POSTGRES_DB:?set in the instance env file}
+    volumes:
+      - placo-casa-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ../../app/backend
+    container_name: placo-casa-api
+    restart: unless-stopped
+    expose:
+      - "8000"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      # The API reaches the home Supabase on the host; tokens carry its public address as issuer.
+      SUPABASE_AUTH_URL: http://host.docker.internal:65321
+      SUPABASE_JWT_ISSUER: http://127.0.0.1:65321/auth/v1
+      ENVIRONMENT: production
+      CORS_ORIGINS: http://${HOST_IP:?set in the instance env file}:${PLACO_PORT:-8090}
+      PLUGGY_ENABLED: "false"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    # Single replica: migrations run at start.
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    volumes:
+      - placo-casa-logs:/app/logs
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8000/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ../../app/frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: /api
+        # The browser (phone, notebook) talks to the home Supabase directly, by the PC's IP.
+        VITE_SUPABASE_URL: http://${HOST_IP}:65321
+        VITE_SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:?exported by scripts/placo-casa.sh}
+        VITE_PLUGGY_ENABLED: "false"
+    container_name: placo-casa-web
+    restart: unless-stopped
+    expose:
+      - "8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    depends_on:
+      - backend
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: placo-casa-nginx
+    restart: unless-stopped
+    ports:
+      - "${PLACO_PORT:-8090}:80"
+    environment:
+      SUPABASE_PUBLIC_URL: http://${HOST_IP}:65321
+    volumes:
+      - ./nginx.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ../snippets:/etc/nginx/snippets:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/healthz || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    depends_on:
+      - frontend
+      - backend
+
+volumes:
+  placo-casa-db:
+  placo-casa-logs:
