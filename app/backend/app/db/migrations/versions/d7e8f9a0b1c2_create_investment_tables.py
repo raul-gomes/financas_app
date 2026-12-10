@@ -1,7 +1,7 @@
 """create investment portfolio tables
 
 Revision ID: d7e8f9a0b1c2
-Revises: c5d6e7f8a9b0
+Revises: a9b8c7d6e5f4
 Create Date: 2026-12-09
 
 User data: investment_assets, investment_movements, investment_cash_movements.
@@ -13,7 +13,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "d7e8f9a0b1c2"
-down_revision = "c5d6e7f8a9b0"
+down_revision = "a9b8c7d6e5f4"
 branch_labels = None
 depends_on = None
 

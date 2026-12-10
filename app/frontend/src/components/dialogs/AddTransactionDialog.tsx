@@ -25,7 +25,7 @@ const FORM_ID = 'add-transaction-form';
 export function AddTransactionDialog({ isOpen, onClose, onAddTransaction }: AddTransactionDialogProps) {
   const { toast } = useToast();
   const isMobile = useIsMobile();
-  const form = useTransactionForm({ isOpen, checkRisk: true });
+  const form = useTransactionForm({ isOpen, checkRisk: true, suggestDescriptions: true });
   const { values } = form;
 
   // Duplicate checking state

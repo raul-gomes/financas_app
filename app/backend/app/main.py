@@ -37,13 +37,22 @@ async def lifespan(app: FastAPI):
     await stop_limit_alert_job(job_task)
 
 
-def create_app(environment: str | None = None, cors_origins: list[str] | None = None) -> FastAPI:
+def create_app(
+    environment: str | None = None,
+    cors_origins: list[str] | None = None,
+    pluggy_enabled: bool | None = None,
+) -> FastAPI:
     """Build the FastAPI app; API docs are disabled when environment is production.
 
+    Pluggy (``PLUGGY_ENABLED``, off by default) adds the /pluggy routes and then requires the
+    key that encrypts the users' Pluggy keys.
+
     Raises:
-        RuntimeError: if PLUGGY_KEY_ENCRYPTION_KEYS is missing or invalid (in every environment).
+        RuntimeError: if Pluggy is enabled and PLUGGY_KEY_ENCRYPTION_KEYS is missing or invalid.
     """
-    validate_encryption_keys(Config.PLUGGY_KEY_ENCRYPTION_KEYS)
+    with_pluggy = Config.PLUGGY_ENABLED if pluggy_enabled is None else pluggy_enabled
+    if with_pluggy:
+        validate_encryption_keys(Config.PLUGGY_KEY_ENCRYPTION_KEYS)
     env = (environment if environment is not None else Config.ENVIRONMENT).lower()
     origins = cors_origins if cors_origins is not None else Config.CORS_ORIGINS
     is_production = env == "production"
@@ -75,7 +84,8 @@ def create_app(environment: str | None = None, cors_origins: list[str] | None = 
     application.include_router(settings_router)
     application.include_router(goals_router)
     application.include_router(shopping_router)
-    application.include_router(pluggy_router)
+    if with_pluggy:
+        application.include_router(pluggy_router)
     application.include_router(export_router)
     application.include_router(notifications_router)
     application.include_router(investments_router)

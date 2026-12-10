@@ -9,6 +9,7 @@ import { formatCurrency } from '@/lib/format';
 import { CategoryRiskBanner } from './CategoryRiskBanner';
 import { BankField, CategoryField, SubcategoryField } from './TransactionSelects';
 import { isKnownPaymentMethod } from './transactionFormModel';
+import { DescriptionField } from './DescriptionField';
 import type { TransactionForm } from './useTransactionForm';
 import type { Transaction } from '@/types/financial';
 
@@ -79,16 +80,7 @@ export function TransactionFieldsDesktop({ form }: TransactionFieldsDesktopProps
         </div>
       </div>
 
-      <div className="space-y-2">
-        <Label htmlFor="description">Descrição *</Label>
-        <Input
-          id="description"
-          placeholder="Ex: Mercado, Salário, etc."
-          value={values.description}
-          onChange={(e) => setValues({ description: e.target.value })}
-          required
-        />
-      </div>
+      <DescriptionField form={form} placeholder="Ex: Mercado, Salário, etc." />
 
       {/* Category + Subcategory */}
       <div className="grid gap-4 sm:grid-cols-2">

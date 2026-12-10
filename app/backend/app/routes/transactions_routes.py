@@ -10,9 +10,13 @@ from app.db.repositories.transaction import TransactionFilters
 from app.logger import log_api_request
 from app.routes.dependencies import get_transaction_reader, get_transaction_service, parse_date
 from app.schemas.transaction import (
+    SUGGESTIONS_DEFAULT_LIMIT,
+    SUGGESTIONS_MAX_LIMIT,
+    SUGGESTIONS_MIN_QUERY_LENGTH,
     TRANSACTIONS_DEFAULT_PAGE_SIZE,
     TRANSACTIONS_MAX_PAGE_SIZE,
     TRANSACTIONS_SEARCH_MAX_LENGTH,
+    DescriptionSuggestion,
     DuplicateCheckRequest,
     DuplicateCheckResponse,
     ResolveDuplicatesRequest,
@@ -179,6 +183,34 @@ async def list_transacoes_paginated(
     page = await service.list_page(filters, limit, cursor)
     log.info(f"{len(page.items)} de {page.total} transações")
     return page
+
+
+@router.get(
+    "/sugestoes",
+    response_model=list[DescriptionSuggestion],
+    summary="Sugestões de descrição",
+    description=(
+        "Descrições já usadas pelo usuário que contêm o texto, para o tipo e o escopo (PF/PJ) do "
+        "formulário, mais recentes primeiro, cada uma com a categoria, a subcategoria e a forma de "
+        "pagamento da última transação. Parcelas ficam de fora."
+    ),
+)
+async def description_suggestions(
+    request: Request,
+    q: str = Query(
+        ...,
+        min_length=SUGGESTIONS_MIN_QUERY_LENGTH,
+        max_length=TRANSACTIONS_SEARCH_MAX_LENGTH,
+        description="Texto contido na descrição (sem diferenciar maiúsculas)",
+    ),
+    type: TipoTransacao = Query(..., description="income, expense ou investment"),
+    entity_type: Literal["individual", "business"] = Query(..., description="PF ou PJ"),
+    limit: int = Query(SUGGESTIONS_DEFAULT_LIMIT, ge=1, le=SUGGESTIONS_MAX_LIMIT),
+    service: TransactionService = Depends(get_transaction_reader),
+):
+    """Sugestões para o campo de descrição do formulário de transação (sempre escopadas pelo token)."""
+    log_api_request(method="GET", endpoint=str(request.url), limit=limit)
+    return await service.description_suggestions(q, type.value, entity_type, limit)
 
 
 @router.get(

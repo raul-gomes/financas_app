@@ -24,7 +24,7 @@ Conta de teste **local** com papel `admin`: `admin.teste@placo.local`; a senha e
 
 | Comando | Quando usar |
 | --- | --- |
-| `docker compose -f docker-compose-prod.yml up -d --build` | Subir a stack de produção. Exige no `.env`: `POSTGRES_*`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_AUTH_URL`, `SUPABASE_JWT_SECRET`, `PLUGGY_KEY_ENCRYPTION_KEYS`, `CORS_ORIGINS`, `DOMAIN`. Certificados em `infra/certbot/conf` (certbot, webroot `infra/certbot/www`) antes do primeiro `up`. |
+| `docker compose -f docker-compose-prod.yml up -d --build` | Subir a stack de produção. Exige no `.env`: `POSTGRES_*`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_AUTH_URL`, `SUPABASE_JWT_SECRET`, `CORS_ORIGINS`, `DOMAIN` (e `PLUGGY_KEY_ENCRYPTION_KEYS` só com `PLUGGY_ENABLED=true`). Certificados em `infra/certbot/conf` (certbot, webroot `infra/certbot/www`) antes do primeiro `up`. |
 | `docker compose -f docker-compose-prod.yml down` | Parar a stack de produção (volumes `postgres-data` e `backend-logs` continuam). |
 | `docker compose -f docker-compose-prod.yml logs -f backend` | Logs dos containers; arquivos do loguru ficam no volume `backend-logs` (`/app/logs`). |
 | `docker compose -f docker-compose-prod.yml ps` | Estado e saúde (healthcheck) de cada serviço. |
@@ -35,6 +35,17 @@ Conta de teste **local** com papel `admin`: `admin.teste@placo.local`; a senha e
 | `0 3 * * * cd /caminho/financas_app && scripts/backup-db.sh /var/backups/financas 14 >> /var/log/financas-backup.log 2>&1` | Exemplo de cron diário às 03:00 (`crontab -e`). |
 
 Observação: as migrations (`alembic upgrade head`) rodam no start do backend e assumem **uma única réplica** do backend; para escalar horizontalmente, mova a migration para um passo de deploy separado.
+
+## Instância de casa (`~/apps/placo-casa`)
+
+Guia completo em `docs/instalacao_casa.md`: clone separado numa tag, stack `placo-casa` (porta 8090), Supabase de
+casa (porta 65321, só login), backup diário em `/mnt/data/backups/placo`.
+
+| Comando | Quando usar |
+| --- | --- |
+| `scripts/placo-casa.sh status` / `up` / `down` / `backup` | Ver, subir (com build, migrations e backup), parar e fazer backup da instância de casa (rodar em `~/apps/placo-casa`). |
+| `scripts/placo-casa.sh admin <email>` / `relink <email>` | Dar papel de admin a uma conta que já entrou; reassociar o e-mail depois de perder o Supabase de casa. |
+| `scripts/placo-casa.sh update vX.Y.Z` | Atualizar a instância de casa para uma release (backup antes). |
 
 ## Backend (`app/backend`)
 
@@ -56,8 +67,12 @@ Observação: as migrations (`alembic upgrade head`) rodam no start do backend e
 
 ## Chave de cifra da chave Pluggy (`PLUGGY_KEY_ENCRYPTION_KEYS`)
 
+> **Pluggy desligada por padrão** (`PLUGGY_ENABLED=false`, decisão do dono em 2026-12-09): sem rotas `/pluggy`,
+> sem a seção "Meu Pluggy" em Configurações, sem salvar chave e **sem exigir** esta chave de cifra. Para religar,
+> ponha `PLUGGY_ENABLED=true` no `.env` (vale para o backend e o frontend) e a chave abaixo no EnvVault.
+
 A chave Pluggy de cada usuário fica cifrada (Fernet) em `users.pluggy_api_key`. A variável
-`PLUGGY_KEY_ENCRYPTION_KEYS` é obrigatória em dev e produção (o backend não sobe sem ela, nem
+`PLUGGY_KEY_ENCRYPTION_KEYS` é obrigatória quando `PLUGGY_ENABLED=true` (o backend não sobe sem ela, nem
 a migration roda se houver chave em texto puro). Ela vive no EnvVault, nunca no repositório.
 
 | Comando / passo | Quando usar |

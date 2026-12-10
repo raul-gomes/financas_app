@@ -35,6 +35,8 @@ export const queryKeys = {
       ] as const,
     yearInvestments: (year: number, entityType: string) =>
       ['transactions', 'year-investments', year, entityType] as const,
+    descriptionSuggestions: (text: string, type: string, entityType: string) =>
+      ['transactions', 'description-suggestions', text, type, entityType] as const,
   },
   financial: {
     all: ['financial'] as const,

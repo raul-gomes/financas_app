@@ -1,4 +1,4 @@
-import type { Transaction } from '@/types/financial';
+import type { CategorySubcategories, DescriptionSuggestion, Transaction } from '@/types/financial';
 
 /** Values of the transaction form (shared by the create and edit dialogs). */
 export interface TransactionFormValues {
@@ -98,4 +98,36 @@ export function installmentValue(isInstallment: boolean, amount: string, install
   const count = parseInt(installments, 10);
   if (!(count > 0)) return null;
   return parseFloat(amount) / count;
+}
+
+/** What picking a description suggestion does to the form. */
+export interface SuggestionChoice {
+  /** Values copied from the latest transaction with that description (never amount or date). */
+  patch: Pick<TransactionFormValues, 'description' | 'category_name' | 'subcategory_name' | 'payment_method'>;
+  /** The category is not among the options: show it as "Outra" with its name. */
+  customCategory: boolean;
+  /** The subcategory is not among the category's options: show it as "Outra" with its name. */
+  customSubcategory: boolean;
+  /** The payment method is a user-typed one: show it as "Outro" with its name. */
+  customPaymentMethod: boolean;
+}
+
+/** Form changes for a picked suggestion, given the category options currently loaded. */
+export function suggestionChoice(
+  suggestion: DescriptionSuggestion,
+  options: CategorySubcategories | null,
+): SuggestionChoice {
+  const category = options?.options.find((c) => c.name === suggestion.category_name);
+  const subcategoryKnown = !!category?.subcategories.some((s) => s.name === suggestion.subcategory_name);
+  return {
+    patch: {
+      description: suggestion.description,
+      category_name: suggestion.category_name,
+      subcategory_name: suggestion.subcategory_name,
+      payment_method: suggestion.payment_method,
+    },
+    customCategory: !category,
+    customSubcategory: !subcategoryKnown,
+    customPaymentMethod: !isKnownPaymentMethod(suggestion.payment_method),
+  };
 }

@@ -27,6 +27,11 @@ def parse_cors_origins(raw: str | None) -> list[str]:
     return origins or list(DEFAULT_CORS_ORIGINS)
 
 
+def parse_flag(raw: str | None) -> bool:
+    """An on/off environment flag: only "true" (any case) turns it on; missing means off."""
+    return (raw or "").strip().lower() == "true"
+
+
 class Config:
     ENVIRONMENT = os.getenv("ENVIRONMENT", "development").strip().lower()
     CORS_ORIGINS = parse_cors_origins(os.getenv("CORS_ORIGINS"))
@@ -43,6 +48,9 @@ class Config:
     # Comma-separated Fernet keys: the first encrypts the Pluggy key at rest, all decrypt.
     # Validated at startup by `app.core.crypto.validate_encryption_keys`.
     PLUGGY_KEY_ENCRYPTION_KEYS = os.getenv("PLUGGY_KEY_ENCRYPTION_KEYS")
+    # Pluggy (Open Finance) is off until the integration is finished (owner, 2026-12-09): no
+    # /pluggy routes, no key saved, and the encryption key above is not required.
+    PLUGGY_ENABLED = parse_flag(os.getenv("PLUGGY_ENABLED"))
     # Notificações de limite (e-mail via Resend)
     # brapi.dev (B3 quotes for the investments job). Token from the EnvVault, never in code.
     BRAPI_TOKEN = os.getenv("BRAPI_TOKEN", "")

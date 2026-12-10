@@ -129,6 +129,16 @@ export const categorySubcategoriesSchema = z.object({
   ),
 });
 
+/** `GET /transacoes/sugestoes`: descriptions already used, with the setup of their latest transaction. */
+export const descriptionSuggestionsSchema = z.array(
+  z.object({
+    description: z.string(),
+    category_name: z.string(),
+    subcategory_name: z.string(),
+    payment_method: z.string(),
+  }),
+);
+
 /** `DuplicateCheckResponse`. */
 export const duplicateCheckResponseSchema = z.object({
   results: z.array(

@@ -32,6 +32,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { useRole } from '@/contexts/RoleContext';
 import { supabase } from '@/lib/supabase';
 import { formatCurrency } from '@/lib/format';
+import { isPluggyEnabled } from '@/lib/features';
 import { formatSyncSummary } from '@/lib/pluggySync';
 
 const MIN_PASSWORD_LENGTH = 6;
@@ -387,8 +388,8 @@ const Settings = () => {
         </Card>
         )}
 
-        {/* ── Meu Pluggy ── (admin only) */}
-        {isAdmin && (
+        {/* ── Meu Pluggy ── (admin only; off until the integration is finished, see lib/features) */}
+        {isAdmin && isPluggyEnabled() && (
         <Card className="shadow-card border-none mb-8">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-lg">

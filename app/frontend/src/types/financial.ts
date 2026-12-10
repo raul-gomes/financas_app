@@ -5,7 +5,7 @@ import type {
   statementInstallmentsDueSchema, yearlyPerformanceSchema,
   categoryBreakdownSchema, incomeBySubcategorySchema, categorySubcategoriesSchema,
   limitsUpdateResponseSchema, limitsWithSpendingSchema, duplicateCheckResponseSchema,
-  limitsPayloadSchema,
+  limitsPayloadSchema, descriptionSuggestionsSchema,
 } from '@/schemas/financial';
 
 // ============= Tipos baseados nos novos payloads =============
@@ -194,6 +194,7 @@ export const INVESTMENT_CATEGORIES = {
 
 // ===== API response types, derived from the Zod schemas in src/schemas/financial.ts =====
 export type Transaction = z.infer<typeof transactionSchema>;
+export type DescriptionSuggestion = z.infer<typeof descriptionSuggestionsSchema>[number];
 export type TransactionPage = z.infer<typeof transactionPageSchema>;
 export type FinancialSummary = z.infer<typeof financialSummarySchema>;
 export type StatementDailyTotal = z.infer<typeof statementDailyTotalSchema>;

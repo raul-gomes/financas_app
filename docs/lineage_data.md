@@ -2,8 +2,8 @@
 
 > Documento de linhagem (lineage) dos dados: origem, transformações, armazenamento e consumo.
 >
-> **Última atualização:** 2026-12-09
-> **Head do Alembic:** `d7e8f9a0b1c2` (30 migrações)
+> **Última atualização:** 2026-12-10
+> **Head do Alembic:** `d7e8f9a0b1c2` (31 migrações)
 >
 > ⚠️ **Manutenção obrigatória**: qualquer alteração em models (`app/db/models/`), migrações
 > (`app/db/migrations/versions/`), repositories ou rotas que mude o fluxo de dados deve
@@ -382,7 +382,8 @@ Cadeia linear (root → head):
 | 27 | `a2b3c4d5e6f7` | align_indexes_with_models | Renomeia `ix_contas_recorrentes_group_id`/`_id` e `ix_transacoes_conta_recorrente_id` para os nomes dos models; remove o duplicado `idx_transacoes_group`. Os índices compostos passaram a ser declarados nos models (`alembic check` zerado) |
 | 28 | `b3c4d5e6f7a8` | drop_users_password_hash | Remove `users.password_hash` (legado, nunca lido); o downgrade recria a coluna nullable (S8) |
 | 29 | `c5d6e7f8a9b0` | add_external_id_to_transacoes | `transacoes.external_id` (String 64) e `external_source` (String 16), ambos NULL; índice único parcial `uq_transacoes_user_external` em `(user_id, external_source, external_id)` onde `external_id IS NOT NULL` (dedupe do sync Pluggy) |
-| 30 | `d7e8f9a0b1c2` | create_investment_tables (**HEAD**) | `investment_assets`, `investment_movements`, `investment_cash_movements` (usuário) e `market_quotes`, `index_rates`, `market_assets` (mercado); valores em Numeric |
+| 30 | `a9b8c7d6e5f4` | enable_unaccent | Extensão `unaccent` do PostgreSQL (sem tabela nova): as sugestões de descrição (`GET /transacoes/sugestoes`) ignoram acentos. Nos testes SQLite, `tests/conftest.py` registra uma função `unaccent` equivalente |
+| 31 | `d7e8f9a0b1c2` | create_investment_tables (**HEAD**) | `investment_assets`, `investment_movements`, `investment_cash_movements` (usuário) e `market_quotes`, `index_rates`, `market_assets` (mercado); valores em Numeric |
 
 ---
 

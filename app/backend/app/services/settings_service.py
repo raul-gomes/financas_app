@@ -5,6 +5,7 @@ the verified token (never a client-sent id). Writes only flush: the unit of work
 when the route returns.
 """
 
+from app.core.config import Config
 from app.core.errors import NotFoundError, ValidationError
 from app.core.unit_of_work import UnitOfWork
 from app.db.models.user import UserORM
@@ -14,6 +15,7 @@ from app.db.repositories.transaction import TransacaoRepository
 from app.schemas.settings import BankCreate, ProfileUpdate
 
 BANK_NOT_FOUND_MESSAGE = "Banco não encontrado"
+PLUGGY_DISABLED_MESSAGE = "Integração Pluggy desativada por enquanto"
 NO_BANKS_MESSAGE = "Nenhum banco cadastrado. Adicione bancos primeiro."
 
 
@@ -32,7 +34,13 @@ class SettingsService:
         return self.user
 
     async def update_profile(self, payload: ProfileUpdate) -> UserORM:
-        """Updates the user's name and/or Pluggy key (stored encrypted, "" removes it)."""
+        """Updates the user's name and/or Pluggy key (stored encrypted, "" removes it).
+
+        Raises:
+            ValidationError: saving a key while Pluggy is disabled (removing one is allowed).
+        """
+        if payload.pluggy_api_key and not Config.PLUGGY_ENABLED:
+            raise ValidationError(PLUGGY_DISABLED_MESSAGE)
         return await self.repo.update_profile(self.user.id, payload)
 
     async def list_banks(self) -> list[UserBankORM]:
