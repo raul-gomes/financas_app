@@ -22,7 +22,7 @@ readonly COMPOSE=(docker compose -p placo-casa -f infra/home/compose.yml --env-f
 readonly SUPABASE_WORKDIR="infra/home"
 # Services the app does not use; skipping them saves RAM.
 readonly SUPABASE_SKIP="studio,vector,realtime,imgproxy,supavisor,edge-runtime"
-readonly DB_CONTAINER="placo-casa-db"
+readonly DB_CONTAINER_NAME="placo-casa-db"
 readonly HEALTH_TIMEOUT_SECONDS=180
 
 die() { echo "placo-casa: $*" >&2; exit 1; }
@@ -103,7 +103,7 @@ cmd_status() {
 
 cmd_backup() {
   load_env
-  DB_CONTAINER="$DB_CONTAINER" scripts/backup-db.sh "$PLACO_BACKUP_DIR" "${PLACO_BACKUP_KEEP:-30}"
+  DB_CONTAINER="$DB_CONTAINER_NAME" scripts/backup-db.sh "$PLACO_BACKUP_DIR" "${PLACO_BACKUP_KEEP:-30}"
 }
 
 cmd_admin() {
@@ -111,7 +111,7 @@ cmd_admin() {
   load_env
   [[ "$email" =~ ^[^@[:space:]\']+@[^@[:space:]\']+$ ]] || die "e-mail inválido"
   local updated
-  updated="$(docker exec -i "$DB_CONTAINER" sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -v email="$1" -f -' _ "$email" <<'SQL'
+  updated="$(docker exec -i "$DB_CONTAINER_NAME" sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -v email="$1" -f -' _ "$email" <<'SQL'
 UPDATE users SET role = 'admin' WHERE lower(email) = lower(:'email') RETURNING id;
 SQL
 )"
