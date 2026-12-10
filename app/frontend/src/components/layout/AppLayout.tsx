@@ -8,6 +8,7 @@ import { Logo } from '@/components/brand/Logo';
 import { SidebarProvider } from '@/contexts/SidebarProvider';
 import { useRole } from '@/contexts/RoleContext';
 import { AddTransactionDialog } from '@/components/dialogs/AddTransactionDialog';
+import { CalculatorButton } from './Calculator';
 import { LogoutButton } from './LogoutButton';
 import { NotificationBell } from '@/components/notifications/NotificationBell';
 import { MobileTabBar } from './MobileTabBar';
@@ -96,6 +97,7 @@ function LayoutContent() {
                   <Settings className="h-4 w-4" /><span className="hidden sm:inline">Configurações</span>
                 </Button>
               </NavLink>
+              <CalculatorButton />
               <NotificationBell />
               <LogoutButton />
             </nav>
