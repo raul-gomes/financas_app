@@ -93,6 +93,7 @@ Ambiente descartável (Postgres + seed de 18 meses), API cruzada com SQL em 8 me
 - [x] Erros engolidos restantes (`.catch(() => {})` sem log) em `ContaForm`, `EditRecurrentBillDialog`, `AddRecurrentBillDialog`, `bank-select`, `ExtratoDialog`, `BankExtract`, `FinancialDashboard`: FEITO. `reportLoadError` (`lib/reportLoadError.ts`) registra o erro e avisa com toast pt-BR; o `FinancialDashboard` passou a usar `useBanks` com `useErrorToast`. Não resta nenhum `.catch(() => {})` em `src/`.
 - [ ] Tirar investimento (decisão de produto).
 - [ ] Estudar API para um app mobile.
+- [ ] (baixa) Sugestões de descrição sem acento: hoje "gas" não acha "Gás". Pede a extensão `unaccent` no Postgres (migration) ou uma coluna normalizada; o SQLite dos testes não tem `unaccent`.
 - [ ] Validar a questão de permissão (parcialmente respondida: o backend impõe `admin`; ver decisão acima).
 - [x] Âncoras no site — FEITO (`d5ebab6`).
 - [x] Dashboard só com categorias perto do limite — FEITO (`2c7e15b`).

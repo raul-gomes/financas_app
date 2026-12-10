@@ -8,6 +8,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 TRANSACTIONS_DEFAULT_PAGE_SIZE = 30
 TRANSACTIONS_MAX_PAGE_SIZE = 100
 TRANSACTIONS_SEARCH_MAX_LENGTH = 100
+SUGGESTIONS_MIN_QUERY_LENGTH = 2
+SUGGESTIONS_DEFAULT_LIMIT = 8
+SUGGESTIONS_MAX_LIMIT = 20
 
 
 class TipoTransacao(str, Enum):
@@ -111,6 +114,15 @@ class TransacaoPageResponse(BaseModel):
     next_cursor: str | None = Field(
         None, description="Cursor opaco para a próxima página (null na última)"
     )
+
+
+class DescriptionSuggestion(BaseModel):
+    """A description the user already used, with the setup of its latest transaction."""
+
+    description: str
+    category_name: str
+    subcategory_name: str
+    payment_method: str
 
 
 class TransacaoUpdate(BaseModel):

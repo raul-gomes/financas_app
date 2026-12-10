@@ -5,14 +5,14 @@ import {
   financialSummarySchema, yearlyPerformanceSchema, categoryBreakdownSchema,
   incomeBySubcategorySchema, categorySubcategoriesSchema, transactionPageSchema,
   duplicateCheckResponseSchema, limitsPayloadSchema, limitsUpdateResponseSchema,
-  limitsWithSpendingSchema,
+  limitsWithSpendingSchema, descriptionSuggestionsSchema,
 } from '@/schemas/financial';
 import {
   TransactionCreatePayload,
   FinancialSummary, YearlyPerformance, CategoryBreakdown,
   IncomeBySubcategoria, Transaction, TransactionPage, LimitsPayload,
   CategorySubcategories, Category, LimitsUpdateResponse,
-  DuplicateCheckResponse, LimitsWithSpending,
+  DuplicateCheckResponse, LimitsWithSpending, DescriptionSuggestion,
 } from '@/types/financial';
 
 /** Page size of the transactions list ("Carregar mais" fetches this many more). */
@@ -133,6 +133,21 @@ export class FinancialService {
     const res = await apiFetch(`/transacoes/paginated?${params}`);
     if (!res.ok) throw new Error(`Erro ${res.status} ao buscar transações`);
     return parseResponse(res, transactionPageSchema, 'buscar transações');
+  }
+
+  /**
+   * Descriptions the user already used that contain `text`, for the form's type and PF/PJ scope,
+   * each with the category, subcategory and payment method of its latest transaction.
+   */
+  static async getDescriptionSuggestions(
+    text: string,
+    type: Transaction['type'],
+    entityType: Transaction['entity_type'],
+  ): Promise<DescriptionSuggestion[]> {
+    const params = new URLSearchParams({ q: text.trim(), type, entity_type: entityType });
+    const res = await apiFetch(`/transacoes/sugestoes?${params}`);
+    if (!res.ok) throw new Error(`Erro ${res.status} ao buscar sugestões`);
+    return parseResponse(res, descriptionSuggestionsSchema, 'buscar sugestões');
   }
 
   /** Every investment of the year (follows the cursor; fails instead of silently truncating). */

@@ -51,6 +51,13 @@ O **financas_app** é um sistema de gestão financeira pessoal/empresarial com:
 - **Busca (`search`, máx. 100 caracteres, sem diferenciar maiúsculas/minúsculas, `%` e `_` são literais):** um registro entra se o texto aparece na descrição, na forma de pagamento, no nome da categoria ou da subcategoria, **no nome de um banco que o próprio usuário cadastrou** (`user_banks.bank_name`, ligado pelo `bank_code` da transação), **ou** se o texto é um valor em pt-BR igual ao `amount` da transação (comparação exata, ao centavo)
 - **Valor digitado:** aceita `120`, `120,5`, `120,50`, `1.234,56`, `1.234` (= 1234) e prefixo `R$`; `120.50` (um ponto + 1–2 dígitos) vale como decimal. Texto que não é valor (`abc`, `1,234.56`, `120,555`, sinais) é ignorado para o valor e só vale como texto. A busca por valor e por banco nunca enxerga dados de outro usuário
 
+#### Sugestões de descrição (`GET /transacoes/sugestoes`)
+- Ao **criar** uma transação, o campo Descrição lista descrições que o usuário já usou (a partir de 2 letras, contendo o texto, sem diferenciar maiúsculas; `%` e `_` literais), **só do mesmo tipo e escopo PF/PJ** do formulário, mais recentes primeiro, até 8 (máx. 20)
+- Descrições iguais a menos de maiúsculas e espaços nas pontas viram uma sugestão só; cada sugestão traz a **categoria, a subcategoria e a forma de pagamento da transação mais recente** com aquela descrição
+- Ao escolher uma sugestão, o formulário copia descrição, categoria, subcategoria e forma de pagamento (decisão do dono, 2026-12-10). **Valor, data, tipo, PF/PJ e banco não são copiados**; o cursor vai para o Valor se ele estiver vazio. Nome que não está mais nas opções aparece como "Outra"/"Outro" com o texto
+- Parcelas ficam de fora (a descrição delas leva o sufixo "parcela n/N"). Editar uma transação não mostra sugestões
+- Acentos contam: "gas" não acha "Gás" (ver `pendencias.md`)
+
 #### Importação de Extrato (CSV/OFX)
 - **Upload:** Stateless, máx 10 MB, retorna preview com totais income/expense
 - **Parsers:** Auto-detecta delimitador CSV (; → tab → ,); fuzzy mapping colunas PT/EN; 6 formatos de data; valores BR (`1.234,56`); sinal negativo ⇒ expense
