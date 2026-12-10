@@ -8,7 +8,9 @@ import pytest
 
 from app.services.brapi_client import (
     BrapiAuthError,
+    BrapiCatalogClient,
     BrapiClient,
+    BrapiError,
     BrapiPlanError,
     BrapiRateLimitError,
 )
@@ -161,3 +163,59 @@ async def test_the_token_never_appears_in_errors():
 def test_a_client_without_token_is_refused():
     with pytest.raises(BrapiAuthError):
         BrapiClient(token="")
+
+
+# ----- catalog (GET /api/quote/list, no token) -------------------------------------------------
+
+
+def catalog_with(handler) -> BrapiCatalogClient:
+    return BrapiCatalogClient(transport=httpx.MockTransport(handler))
+
+
+def listed(stock: str, close, sub_type: str | None, name: str = "Empresa") -> dict:
+    return {"stock": stock, "name": name, "close": close, "type": "stock", "subType": sub_type}
+
+
+@pytest.mark.asyncio
+async def test_catalog_maps_sub_types_to_asset_kinds_and_sends_no_token():
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/api/quote/list"
+        assert "authorization" not in request.headers
+        return httpx.Response(
+            200,
+            json={
+                "indexes": [],
+                "stocks": [
+                    listed("PETR4", 41.18, "stock", "PETROBRAS"),
+                    listed("TAEE11", 35.2, "unit"),
+                    listed("HGLG11", 160.5, "fii"),
+                    listed("BOVA11", 130, "etf"),
+                    listed("AAPL34", 60.1, "bdr"),
+                    listed("XPID11", 9.9, "fi-infra"),
+                    listed("NULL3", None, "stock"),
+                ],
+            },
+        )
+
+    async with catalog_with(handler) as client:
+        items = await client.catalog()
+
+    assert [(i.symbol, i.kind, i.close) for i in items] == [
+        ("PETR4", "stock", Decimal("41.18")),
+        ("TAEE11", "stock", Decimal("35.2")),
+        ("HGLG11", "fii", Decimal("160.5")),
+        ("BOVA11", "etf", Decimal("130")),
+        ("AAPL34", "bdr", Decimal("60.1")),
+        ("NULL3", "stock", None),
+    ]
+    assert items[0].name == "PETROBRAS"
+
+
+@pytest.mark.asyncio
+async def test_catalog_errors_raise_brapi_error():
+    async with catalog_with(lambda request: httpx.Response(500)) as client:
+        with pytest.raises(BrapiError):
+            await client.catalog()
+    async with catalog_with(lambda request: httpx.Response(200, json={"stocks": "x"})) as client:
+        with pytest.raises(BrapiError):
+            await client.catalog()

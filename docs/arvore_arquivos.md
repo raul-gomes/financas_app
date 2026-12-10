@@ -103,7 +103,9 @@ financas_app/
 │   │   │       ├── extract_parsers.py          # Parsers de extrato bancário (CSV e OFX via defusedxml; UnsafeOfxError é um ValidationError)
 │   │   │       ├── limit_alert_service.py      # LimitAlertService: avalia limites (evaluate_limits só faz flush, _evaluate_credit_card), send_alert_emails; trigger_limit_evaluation (commit próprio e só então e-mails) e evaluate_all_users_current_month (disparos pós-commit/job)
 │   │   │       ├── email_service.py            # Envio de e-mails via Resend API (opt-in EMAIL_ALERTS_ENABLED; best-effort, nunca levanta)
-│   │   │       ├── brapi_client.py             # Cliente brapi.dev: GET /api/v2/stocks/quote (Bearer BRAPI_TOKEN), lotes pelo plano, 401/403/404/429 (Retry-After) e campos nulos
+│   │   │       ├── brapi_client.py             # Clientes brapi.dev: catálogo GET /api/quote/list (sem token) e cotação GET /api/v2/stocks/quote (Bearer BRAPI_TOKEN, lotes, 401/403/404/429, nulos)
+│   │   │       ├── market_sources.py           # Fontes públicas: BCB SGS (CDI 12, IPCA 433; janelas de 10 anos) e CSV do Tesouro Direto (PU de venda; símbolo família+ano)
+│   │   │       ├── market_data_job.py          # Rotina de mercado: ao subir, 00:05 e após gravações; índices, Tesouro, B3, vencimentos de todos (advisory lock)
 │   │   │       ├── investment_service.py       # InvestmentService: carteira do usuário (overview, detalhe, histórico, lookup, ativos, movimentos, caixa, vencimentos) sobre o motor de valorização
 │   │   │       ├── investment_valuation.py     # Motor de valorização da carteira (puro): CDI/IPCA/prefixado, cotações B3/Tesouro, IR regressivo, vencimento, encerrado, caixa e dinheiro novo
 │   │   │       └── limit_alert_job.py          # Job periódico de avaliação de limites (run_evaluation_once, _job_loop, start/stop) — roda no lifespan
@@ -165,6 +167,8 @@ financas_app/
 │   │   │   ├── test_overview.py                # Dashboard geral (/dashboard/overview): totais, progresso mês, cartão, status limites, parcelas, recorrentes, metas/compras só admin
 │   │   │   ├── test_brapi_client.py            # Cliente brapi com MockTransport: Bearer, lotes, nulos, ticker trocado, 404, 401/403, 429 com Retry-After (limitado), token fora dos erros
 │   │   │   ├── test_investment_service.py      # InvestmentService: ticker, CDI guardado, vencimento no caixa, caixa insuficiente, unidades/saldo/Tudo/encerrado, ajuste, histórico paginado, filtros, isolamento, data futura, lookup
+│   │   │   ├── test_market_sources.py          # BCB (datas, janelas de 10 anos, 404 = vazio, erros) e CSV do Tesouro (PU de venda, símbolos, linhas ruins, layout)
+│   │   │   ├── test_market_data_job.py         # Rotina de mercado com fontes falsas: lacunas dos índices, Tesouro desde a compra, B3 pela lista/token, rodada leve, falha isolada, vencimentos
 │   │   │   ├── test_investments_routes.py      # /investments: fluxo HTTP, caixa, payload inválido (422), 404, admin-only (403), isolamento e 401
 │   │   │   ├── test_shopping.py                # CRUD lista de compras + rollover (não-comprados p/ mês seguinte) + ordenação
 │   │   │   ├── test_shopping_isolation.py      # Etapa 8: isolamento de itens de compra por usuário (list, update, delete)

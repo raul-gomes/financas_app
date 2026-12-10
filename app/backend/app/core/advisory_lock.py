@@ -14,6 +14,7 @@ POSTGRES_DIALECT = "postgresql"
 
 # One distinct key per job; keys share a single global namespace in the database.
 LIMIT_ALERT_JOB_LOCK_KEY = 7_302_001
+MARKET_DATA_JOB_LOCK_KEY = 7_302_002
 
 
 @asynccontextmanager

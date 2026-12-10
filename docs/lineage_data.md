@@ -198,6 +198,12 @@ Dados públicos de mercado (sem `user_id`, gravados só pela rotina da meia-noit
 | `index_rates` (`IndexRateORM`) | `series` cdi (taxa diária %, SGS 12) ou ipca (mensal %, SGS 433, no 1º dia do mês), `date`, `value`; único `(series, date)` |
 | `market_assets` (`MarketAssetORM`) | catálogo do formulário: códigos B3 e títulos do Tesouro (`source`, `symbol`, `name`, `kind`, `maturity_date`, `last_price`); único `(source, symbol)` |
 
+**Quem escreve as tabelas de mercado:** só a rotina `market_data_job` (via `MarketDataRepository`, upsert idempotente).
+`index_rates` ← BCB SGS 12/433; `market_quotes` (tesouro) ← CSV do Tesouro Transparente (`PU Venda Manha`), só títulos
+da carteira desde a compra; `market_quotes` (brapi) ← `GET /api/quote/list` (sem token; dia = pregão em São Paulo) ou
+`/api/v2/stocks/quote` com token para ticker fora da lista; `market_assets` ← último preço de cada título do Tesouro e
+cada ação/unit/FII/ETF/BDR da lista. Símbolo do Tesouro = família + ano do vencimento (`IPCA2035`, `SELIC2029`).
+
 O caixa e o "dinheiro novo" não têm tabela própria: saem de `investment_movements` + `investment_cash_movements`
 (regras em `docs/regras_negocio.md` §3.9).
 

@@ -330,6 +330,15 @@ Plano e decisões do dono em `docs/plano_investimentos.md`; motor em `app/servic
   Tesouro pela cotação) e o ativo **encerra**. Também encerra no resgate "Tudo" e quando a última unidade é vendida.
 - **Caixa por instituição:** resgates entram; aportes "do caixa" saem; depósitos, retiradas e ajustes (o ajuste grava a
   diferença para o saldo informado). **Dinheiro novo** = aportes de fora + depósitos − retiradas (ajuste não conta).
+- **Rotina de mercado** (`app/services/market_data_job.py`): roda **ao subir a API** (o PC de casa fica desligado à
+  noite), todo dia às **00:05** de São Paulo e, mais leve, depois de cada cadastro, aporte/resgate ou movimento de caixa.
+  CDI e IPCA (BCB) cobrem do primeiro movimento de qualquer usuário até hoje, buscando só o que falta (um ativo com data
+  antiga puxa os dias anteriores). Tesouro: CSV oficial, preço de **venda** (`PU Venda Manha`); guarda o último preço de
+  todos os títulos (catálogo) e o histórico dos títulos da carteira desde a compra. B3: lista da brapi (**sem token**)
+  vira o catálogo e dá o preço do pregão dos tickers da carteira (antes das 10h, o fechamento do pregão anterior); ticker
+  fora da lista usa a cotação com `BRAPI_TOKEN`, se houver. Depois lança os vencimentos de todos os usuários. Fonte fora do
+  ar: a falha é logada, as outras seguem e a tela mostra a última cotação com a data. Desligável com
+  `MARKET_DATA_JOB_ENABLED=false` (os testes desligam).
 
 ## 4. Fluxos de Dados Principais
 

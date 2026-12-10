@@ -195,6 +195,18 @@ class InvestmentService:
         if amount > cash_balance(bank_code, self.today, assets, cash) + EPSILON:
             raise ValidationError(f"Caixa insuficiente em {self._bank_name(names, bank_code)}")
 
+    async def settle_maturities(self) -> None:
+        """Posts the due maturity redemptions (the market data job calls it for every user)."""
+        await self._settle()
+
+    def _request_market_update(self) -> None:
+        """After the write commits, the market data job fills what the new dates need (indexes
+        back to a backdated purchase, quotes of a new ticker)."""
+        # Imported here: the job module imports this service to settle maturities.
+        from app.services.market_data_job import trigger_market_update
+
+        self.uow.after_commit(trigger_market_update)
+
     async def _settle(self) -> None:
         """Posts the due maturity redemptions of the user's assets (net of estimated income tax)."""
         assets, cash, _ = await self._load()
@@ -612,6 +624,7 @@ class InvestmentService:
         )
         await self.repo.add(asset)
         await self.repo.add(self._movement_row(asset.id, first, closes=False))
+        self._request_market_update()
         await self._settle()
         return await self._detail_of(asset.id)
 
@@ -692,6 +705,7 @@ class InvestmentService:
                     raise ValidationError("O valor passa do saldo atual")
         closes = payload.kind == "redemption" and payload.redeem_all
         await self.repo.add(self._movement_row(asset_id, payload, closes=closes))
+        self._request_market_update()
         await self._settle()
         return await self._detail_of(asset_id)
 
@@ -743,6 +757,7 @@ class InvestmentService:
                 delta=delta,
             )
         )
+        self._request_market_update()
         assets, cash, _ = await self._load()
         return self._cash_response(assets, cash, names)
 

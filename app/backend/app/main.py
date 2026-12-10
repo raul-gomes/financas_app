@@ -27,13 +27,21 @@ from .routes.transactions_routes import router as transactions_router
 async def lifespan(app: FastAPI):
     # Job periódico de avaliação de limites (avisa por e-mail se habilitado).
     from .services.limit_alert_job import start_limit_alert_job, stop_limit_alert_job
+    from .services.market_data_job import start_market_data_job, stop_market_data_job
 
     job_task = None
     try:
         job_task = await start_limit_alert_job()
     except RuntimeError as e:
         logger.warning(f"Job de limites não iniciado: {e}")
+    # Investments market data: catch-up at start (the home PC is off at midnight) + daily run.
+    market_task = None
+    try:
+        market_task = await start_market_data_job()
+    except RuntimeError as e:
+        logger.warning(f"Job de mercado não iniciado: {e}")
     yield
+    await stop_market_data_job(market_task)
     await stop_limit_alert_job(job_task)
 
 

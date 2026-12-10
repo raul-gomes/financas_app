@@ -104,11 +104,19 @@ a migration roda se houver chave em texto puro). Ela vive no EnvVault, nunca no 
 | `git switch mvp && git pull` | Branch de trabalho atual (não existe `develop` ainda). |
 | `gh pr checks <número>` / `gh run view <id> --log-failed` | Ver o CI e por que falhou. |
 
+## Rotina de mercado (investimentos)
+
+| Comando | Quando usar |
+| --- | --- |
+| `docker exec financas-api python -c "import asyncio; from app.services.market_data_job import run_market_update_once; print(asyncio.run(run_market_update_once()))"` | Rodar a rotina na hora (dev); na casa troque por `placo-casa-api`. Imprime o que foi gravado e quais fontes falharam. |
+| `docker logs financas-api 2>&1 \| grep job-mercado` | Ver as rodadas (ao subir a API, 00:05 e após gravações). |
+| `uv run pytest -q tests/test_market_sources.py tests/test_market_data_job.py` (em `app/backend`) | Testes sem rede (fontes falsas / MockTransport). |
+
 ## brapi.dev (cotações da B3 da carteira)
 
 | Comando / passo | Quando usar |
 | --- | --- |
-| Guardar `BRAPI_TOKEN` no EnvVault (token em https://brapi.dev/dashboard) | Uma vez; o backend lê do ambiente (compose repassa `BRAPI_TOKEN` e `BRAPI_MAX_SYMBOLS`). Nunca em código, `.env` versionado ou chat. |
+| Guardar `BRAPI_TOKEN` no EnvVault (token em https://brapi.dev/dashboard) | **Opcional**: a rotina usa a lista sem token; o token só cobre ticker fora da lista. O backend lê do ambiente (compose repassa `BRAPI_TOKEN` e `BRAPI_MAX_SYMBOLS`). Nunca em código, `.env` versionado ou chat. |
 | `uv run pytest -q tests/test_brapi_client.py` (em `app/backend`) | Testes do cliente sem rede (MockTransport). |
 | `envvault run -p financas_app -- uv run python -m app.scripts.brapi_check PETR4 VALE3` (em `app/backend`) | Conferir a integração com a API real: imprime preço, dia e nome de cada ticker. PETR4, VALE3, ITUB4 e MGLU3 respondem até sem token. |
 

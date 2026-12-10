@@ -1,4 +1,8 @@
-"""brapi.dev client: B3 quotes for the investments midnight job.
+"""brapi.dev clients: B3 catalog and quotes for the investments midnight job.
+
+The catalog (``GET /api/quote/list``, :class:`BrapiCatalogClient`) needs no token and brings
+every listed stock, unit, FII, ETF and BDR with its last price: the job uses it for the
+new-asset lookup and for the prices of the tickers in the portfolios.
 
 Operation: ``GET /api/v2/stocks/quote?symbols=A,B`` (stocks, FIIs, ETFs, BDRs), authenticated
 with ``Authorization: Bearer <BRAPI_TOKEN>``. The token comes from the environment (EnvVault);
@@ -29,6 +33,10 @@ from app.core.errors import UpstreamError
 
 BASE_URL = "https://brapi.dev"
 QUOTE_PATH = "/api/v2/stocks/quote"
+#: Every listed asset with its last price, no token needed (up to 2,000 rows without ``limit``).
+CATALOG_PATH = "/api/quote/list"
+#: brapi ``subType`` -> asset kind of the portfolio (other sub types are not in the v1).
+CATALOG_KINDS = {"stock": "stock", "unit": "stock", "fii": "fii", "etf": "etf", "bdr": "bdr"}
 TIMEOUT_SECONDS = 20
 #: Longest wait honoured from a 429 Retry-After, so the nightly job never hangs.
 MAX_RETRY_AFTER_SECONDS = 60.0
@@ -188,3 +196,66 @@ class BrapiClient:
             quote_date=_market_day(data.get("regularMarketTime")),
             name=data.get("longName") or data.get("shortName") or None,
         )
+
+
+@dataclass(frozen=True)
+class BrapiCatalogItem:
+    """One listed asset of the catalog (``close`` is None when brapi sent no price)."""
+
+    symbol: str
+    name: str
+    kind: str
+    close: Decimal | None
+
+
+class BrapiCatalogClient:
+    """Catalog of listed assets (no token); use as ``async with BrapiCatalogClient() as c``."""
+
+    def __init__(
+        self, *, base_url: str = BASE_URL, transport: httpx.AsyncBaseTransport | None = None
+    ) -> None:
+        """``transport`` is injected in tests (httpx.MockTransport)."""
+        self._http = httpx.AsyncClient(
+            base_url=base_url,
+            timeout=TIMEOUT_SECONDS,
+            transport=transport,
+            headers={"Accept": "application/json"},
+        )
+
+    async def __aenter__(self) -> BrapiCatalogClient:
+        return self
+
+    async def __aexit__(self, *exc: object) -> None:
+        await self._http.aclose()
+
+    async def catalog(self) -> list[BrapiCatalogItem]:
+        """Stocks, units, FIIs, ETFs and BDRs listed today, in brapi's order (by volume)."""
+        try:
+            response = await self._http.get(CATALOG_PATH)
+        except httpx.HTTPError as exc:
+            raise BrapiError() from exc
+        if response.status_code != httpx.codes.OK:
+            raise BrapiError()
+        try:
+            stocks = response.json().get("stocks")
+        except (ValueError, AttributeError) as exc:
+            raise BrapiError() from exc
+        if not isinstance(stocks, list):
+            raise BrapiError()
+        items = []
+        for row in stocks:
+            if not isinstance(row, dict):
+                continue
+            symbol = str(row.get("stock") or "").strip().upper()
+            kind = CATALOG_KINDS.get(str(row.get("subType") or ""))
+            if not symbol or kind is None:
+                continue
+            items.append(
+                BrapiCatalogItem(
+                    symbol=symbol,
+                    name=str(row.get("name") or symbol).strip(),
+                    kind=kind,
+                    close=_decimal(row.get("close")),
+                )
+            )
+        return items

@@ -51,11 +51,16 @@ class Config:
     # Pluggy (Open Finance) is off until the integration is finished (owner, 2026-12-09): no
     # /pluggy routes, no key saved, and the encryption key above is not required.
     PLUGGY_ENABLED = parse_flag(os.getenv("PLUGGY_ENABLED"))
-    # Notificações de limite (e-mail via Resend)
     # brapi.dev (B3 quotes for the investments job). Token from the EnvVault, never in code.
     BRAPI_TOKEN = os.getenv("BRAPI_TOKEN", "")
     # Tickers per call allowed by the brapi plan (free plan: 1).
     BRAPI_MAX_SYMBOLS = int(os.getenv("BRAPI_MAX_SYMBOLS", "1"))
+    # Investments market data job (BCB, Tesouro, brapi): on unless explicitly "false" (the
+    # test suite turns it off so no test reaches the network).
+    MARKET_DATA_JOB_ENABLED = (
+        os.getenv("MARKET_DATA_JOB_ENABLED", "true").strip().lower() != "false"
+    )
+    # Notificações de limite (e-mail via Resend)
     EMAIL_ALERTS_ENABLED = os.getenv("EMAIL_ALERTS_ENABLED", "false").lower() == "true"
     RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
     EMAIL_FROM = os.getenv("EMAIL_FROM", "Placo <onboarding@resend.dev>")

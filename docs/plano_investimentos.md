@@ -50,16 +50,20 @@ O token da brapi (`BRAPI_TOKEN`) vai no **EnvVault**, criado pelo Raul; nunca em
 - **IR estimado (renda fixa):** por aporte, 22,5% até 180 dias, 20% até 360, 17,5% até 720, 15% acima, sobre o
   rendimento. LCI e LCA isentas. Tesouro segue a mesma tabela.
 
-## Rotina da meia-noite
+## Rotina da meia-noite (feita, `app/services/market_data_job.py`)
 
-- Roda às 00:00 de `America/Sao_Paulo`, reusando o padrão do job de limites (`limit_alert_job` + `advisory_lock`,
-  só uma réplica por vez). Avalia o **dia anterior** (último fechamento).
-- Busca uma vez por dia: CDI e IPCA novos, CSV do Tesouro, e uma cotação por ticker distinto da carteira
-  (não por usuário). Grava em tabelas de mercado e depois uma **foto diária** por ativo (valor bruto e aportado).
-- Fonte fora do ar: guarda o último valor e marca a data da cotação; a tela mostra "cotação de dd/mm".
-  Nada de valor inventado. A falha é logada (sem token na mensagem).
-- O gráfico começa no dia do cadastro do ativo (o primeiro ponto é o valor no cadastro). Reconstruir o passado
-  a partir dos índices fica como melhoria (a brapi gratuita só tem 3 meses de histórico).
+- Roda **ao subir a API** (o PC de casa fica desligado à noite: a rodada de início recupera o que faltou), todo dia
+  às **00:05** de `America/Sao_Paulo` e, mais leve, depois de cada gravação de investimento. Advisory lock próprio
+  (`MARKET_DATA_JOB_LOCK_KEY`), uma réplica por vez.
+- Busca só o que falta: CDI e IPCA desde o primeiro movimento de qualquer usuário; CSV do Tesouro (catálogo + histórico
+  dos títulos da carteira desde a compra); **lista da brapi sem token** (catálogo da B3 + preço do pregão dos tickers da
+  carteira). O `BRAPI_TOKEN` ficou opcional: só cobre ticker que não está na lista. Depois lança os vencimentos.
+- **Sem foto diária** (`investment_snapshots` não foi criada): o motor recalcula os valores a partir das tabelas de
+  mercado a cada leitura, então não há o que ficar desatualizado.
+- Fonte fora do ar: a falha é logada, as outras fontes seguem e a tela mostra a última cotação com a data.
+  Nada de valor inventado.
+- O gráfico de B3/Tesouro usa as cotações guardadas desde que o ativo entrou na carteira (Tesouro desde a compra; B3
+  desde a primeira rodada após o cadastro). Reconstruir o passado da B3 fica como melhoria.
 
 ## Modelo de dados (proposta)
 
