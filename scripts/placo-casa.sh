@@ -8,6 +8,7 @@
 #   scripts/placo-casa.sh status         # containers and URL
 #   scripts/placo-casa.sh backup         # pg_dump to PLACO_BACKUP_DIR, keeps the newest PLACO_BACKUP_KEEP
 #   scripts/placo-casa.sh admin <email>  # gives the admin role to an account that already signed in once
+#   scripts/placo-casa.sh relink <email> # after losing the home Supabase: lets the new account take the old data
 #   scripts/placo-casa.sh update <tag>   # backup, checkout the release tag, up
 #   scripts/placo-casa.sh install-cron   # daily backup at 21:00 and 5 min after boot (user crontab)
 #
@@ -119,6 +120,19 @@ SQL
   echo "$email agora é admin."
 }
 
+cmd_relink() {
+  local email="${1:?uso: $0 relink <email>}"
+  load_env
+  [[ "$email" =~ ^[^@[:space:]\']+@[^@[:space:]\']+$ ]] || die "e-mail inválido"
+  local updated
+  updated="$(docker exec -i "$DB_CONTAINER_NAME" sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -v email="$1" -f -' _ "$email" <<'SQL'
+UPDATE users SET supabase_id = NULL WHERE lower(email) = lower(:'email') RETURNING id;
+SQL
+)"
+  [[ -n "$updated" ]] || die "nenhum usuário com $email no banco do app"
+  echo "$email liberado: o próximo login com esse e-mail volta a ver os dados antigos."
+}
+
 cmd_update() {
   local tag="${1:?uso: $0 update <tag, ex.: v1.0.1>}"
   load_env
@@ -144,7 +158,8 @@ case "${1:-}" in
   status) cmd_status ;;
   backup) cmd_backup ;;
   admin) shift; cmd_admin "$@" ;;
+  relink) shift; cmd_relink "$@" ;;
   update) shift; cmd_update "$@" ;;
   install-cron) cmd_install_cron ;;
-  *) sed -n '2,15p' "$0"; exit 1 ;;
+  *) sed -n '2,16p' "$0"; exit 1 ;;
 esac

@@ -29,6 +29,17 @@ comando? Atualize este arquivo no mesmo commit. Segredos ficam no EnvVault: use
 
 Observação: as migrations (`alembic upgrade head`) rodam no start do backend e assumem **uma única réplica** do backend; para escalar horizontalmente, mova a migration para um passo de deploy separado.
 
+## Instância de casa (`~/apps/placo-casa`)
+
+Guia completo em `docs/instalacao_casa.md`: clone separado numa tag, stack `placo-casa` (porta 8090), Supabase de
+casa (porta 65321, só login), backup diário em `/mnt/data/backups/placo`.
+
+| Comando | Quando usar |
+| --- | --- |
+| `scripts/placo-casa.sh status` / `up` / `down` / `backup` | Ver, subir (com build, migrations e backup), parar e fazer backup da instância de casa (rodar em `~/apps/placo-casa`). |
+| `scripts/placo-casa.sh admin <email>` / `relink <email>` | Dar papel de admin a uma conta que já entrou; reassociar o e-mail depois de perder o Supabase de casa. |
+| `scripts/placo-casa.sh update vX.Y.Z` | Atualizar a instância de casa para uma release (backup antes). |
+
 ## Backend (`app/backend`)
 
 | Comando | Quando usar |
