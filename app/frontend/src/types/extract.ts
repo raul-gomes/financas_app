@@ -1,4 +1,13 @@
+import type { z } from 'zod';
+import type { uploadResponseSchema, confirmResponseSchema } from '@/schemas/extract';
+
+/** Raw upload response; `SessionData` holds the normalised transactions. */
+export type UploadResponse = z.infer<typeof uploadResponseSchema>;
+export type ConfirmResponse = z.infer<typeof confirmResponseSchema>;
+
 export interface ParsedTransaction {
+  /** Stable id of the row in the review (assigned at parse time; edits and drafts follow it). */
+  rowId: string;
   date: string;
   description: string;
   amount: number;
@@ -7,15 +16,6 @@ export interface ParsedTransaction {
   subcategory_id?: number;
   payment_method: string;
   entity_type: string;
-}
-
-export interface UploadResponse {
-  total: number;
-  total_income: number;
-  total_expenses: number;
-  total_income_amount: number;
-  total_expenses_amount: number;
-  transactions: ParsedTransaction[];
 }
 
 export interface ConfirmTransaction {
@@ -36,11 +36,6 @@ export interface ConfirmTransaction {
 
 export interface ConfirmPayload {
   transactions: ConfirmTransaction[];
-}
-
-export interface ConfirmResponse {
-  created: number;
-  errors: string[];
 }
 
 export interface SessionData {

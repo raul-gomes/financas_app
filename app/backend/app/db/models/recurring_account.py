@@ -1,13 +1,19 @@
-from sqlalchemy import Column, Integer, Float, String, DateTime, Boolean, ForeignKey, func
-from sqlalchemy.orm import relationship
-from app.db.base import Base
 from uuid import uuid4
+
+from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Index, Integer, String
+from sqlalchemy.orm import relationship
+
+from app.db.base import Base
 
 
 class RecurringAccountORM(Base):
     __tablename__ = "recurring_accounts"
+    __table_args__ = (Index("idx_recurring_entity_start", "entity_type", "start_date"),)
 
     id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     description = Column(String, nullable=False)
     amount = Column(Float, nullable=False)
     due_day = Column(Integer, nullable=False)

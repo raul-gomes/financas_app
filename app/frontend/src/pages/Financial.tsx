@@ -1,19 +1,18 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { TransactionList } from '@/components/TransactionList';
 import { FinancialDashboard } from '@/components/dashboards/FinancialDashboard';
+import { ChartAnchors } from '@/components/dashboards/ChartAnchors';
 import { SidebarPanel } from '@/components/layout/SidebarPanel';
+import { FinancialMobile } from '@/components/dashboards/FinancialMobile';
+import { toYearMonth, type YearMonth } from '@/lib/months';
+import { Transaction, MonthlyBalance, YearlyData, SelectedMonth } from '@/types/financial';
 import {
-  Transaction,
-  MonthlyBalance,
-  YearlyData,
-  FinancialSummary,
-  YearlyPerformance,
-  CategoryBreakdown,
-  IncomeBySubcategoria,
-  SelectedMonth,
-} from '@/types/financial';
-import { FinancialService } from '@/services/financialService';
-import { ContaRecorrenteService } from '@/services/recurringAccountService';
+  useCategoryBreakdown,
+  useCategoryIncome,
+  useFinancialSummary,
+  useYearlyPerformance,
+} from '@/hooks/queries/useFinancialQueries';
+import { useTransactionMutations, useYearInvestments } from '@/hooks/queries/useTransactionQueries';
 import { BarChart3, ChevronDown, Calendar as CalendarIcon, Settings, TrendingUp, DollarSign, PanelRightOpen } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
@@ -22,18 +21,15 @@ import { cn } from '@/lib/utils';
 import { format, startOfMonth, endOfMonth } from 'date-fns';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useSidebar } from '@/contexts/SidebarContext';
+import { useRole } from '@/contexts/RoleContext';
 
 const Financial = () => {
   const isMobile = useIsMobile();
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [financialSummary, setFinancialSummary] = useState<FinancialSummary | null>(null);
-  const [yearlyPerformance, setYearlyPerformance] = useState<YearlyPerformance | null>(null);
-  const [categoryBreakdown, setCategoryBreakdown] = useState<CategoryBreakdown | null>(null);
+  const { isAdmin } = useRole();
   const [selectedDateRange, setSelectedDateRange] = useState<{ from: Date; to: Date }>({
     from: startOfMonth(new Date()),
     to: endOfMonth(new Date())
   });
-  const [incomeBreakdown, setIncomeBreakdown] = useState<IncomeBySubcategoria | null>(null);
   const [selectedEntityType, setSelectedEntityType] = useState<'all' | 'pf' | 'pj'>('pf');
   const [selectedMonth, setSelectedMonth] = useState<SelectedMonth | null>(null);
   const getCurrentMonth = (): SelectedMonth => {
@@ -47,70 +43,34 @@ const Financial = () => {
   };
   // Persists the last clicked month so the annual chart stays highlighted
   const [highlightedMonth, setHighlightedMonth] = useState<SelectedMonth | null>(getCurrentMonth());
-  const [yearTransactions, setYearTransactions] = useState<Transaction[]>([]);
-  const fetchGeneration = useRef(0);
   const requestedMonthRef = useRef<SelectedMonth | null>(null);
+  const currentYear = new Date().getFullYear();
 
 
-  // Fetch financial data
-  const loadData = useCallback(async () => {
-    const gen = ++fetchGeneration.current;
-    try {
-      const naturezaFilter = selectedEntityType;
+  // Server data: one cached query per block (the transactions list pages itself in TransactionList).
+  const summaryQuery = useFinancialSummary(selectedDateRange, selectedEntityType);
+  // The 12-month chart and its investment bars are desktop only (mobile shows 6 months)
+  const yearlyQuery = useYearlyPerformance(currentYear, selectedEntityType, !isMobile);
+  const categoriesQuery = useCategoryBreakdown(selectedDateRange, selectedEntityType, 'expense');
+  const incomesQuery = useCategoryIncome(selectedDateRange, selectedEntityType);
+  // Always fetch full-year investments for the yearly chart
+  const yearInvestmentsQuery = useYearInvestments(currentYear, selectedEntityType, !isMobile);
+  const { updateTransaction, deleteTransaction, onTransactionCreated } = useTransactionMutations();
 
-      await ContaRecorrenteService.generate(selectedDateRange.from, selectedDateRange.to)
-        .catch((err) => console.error('Erro ao gerar faturas recorrentes:', err));
+  const financialSummary = summaryQuery.data ?? null;
+  const yearlyPerformance = yearlyQuery.data ?? null;
+  const categoryBreakdown = categoriesQuery.data ?? null;
+  const incomeBreakdown = incomesQuery.data ?? null;
+  const yearTransactions = useMemo(() => yearInvestmentsQuery.data ?? [], [yearInvestmentsQuery.data]);
 
-      const [summary, yearly, categories, incomes, yearTx] = await Promise.all([
-        FinancialService.getFinancialSummary(
-          selectedDateRange,
-          naturezaFilter
-        ),
-        FinancialService.getYearlyPerformance(
-          new Date().getFullYear(),
-          naturezaFilter
-        ),
-        FinancialService.getCategoryBreakdown(
-          selectedDateRange,
-          naturezaFilter,
-          'expense'
-        ),
-        FinancialService.getCategoryIncome(
-          selectedDateRange,
-          naturezaFilter,
-        ),
-        // Always fetch full-year transactions for yearly chart investment
-        FinancialService.getYearTransactions(
-          new Date().getFullYear(),
-          naturezaFilter === 'all' ? undefined : naturezaFilter
-        ),
-      ]);
-
-      // Only apply state if this is still the latest fetch generation
-      if (gen !== fetchGeneration.current) return;
-
-      setFinancialSummary(summary);
-      setYearlyPerformance(yearly);
-      setCategoryBreakdown(categories);
-      setIncomeBreakdown(incomes);
-      setTransactions(summary.transactions);
-      setYearTransactions(yearTx);
-
-      // If a month was requested, activate the flip now that fresh data is loaded
-      if (requestedMonthRef.current) {
-        setSelectedMonth(requestedMonthRef.current);
-        requestedMonthRef.current = null;
-      }
-    } catch (error) {
-      if (gen === fetchGeneration.current) {
-        console.error('Erro ao carregar dados:', error);
-      }
-    }
-  }, [selectedDateRange, selectedEntityType]);
-
+  // If a month was requested, activate the flip once that month's data (not the previous
+  // period's placeholder) has loaded
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    if (summaryQuery.isSuccess && !summaryQuery.isPlaceholderData && requestedMonthRef.current) {
+      setSelectedMonth(requestedMonthRef.current);
+      requestedMonthRef.current = null;
+    }
+  }, [summaryQuery.isSuccess, summaryQuery.isPlaceholderData, summaryQuery.data]);
 
   // Reset highlighted month when entity type changes
   useEffect(() => {
@@ -125,10 +85,7 @@ const Financial = () => {
   // Monthly balance (investimentos contam como saída)
   const monthlyBalance: MonthlyBalance = useMemo(() => {
     if (!financialSummary) return { income: 0, expenses: 0, balance: 0 };
-    const investmentTotal = financialSummary.transactions
-      .filter(t => t.type === 'investment')
-      .reduce((sum, t) => sum + t.amount, 0);
-    const totalExpenses = financialSummary.total_expenses + investmentTotal;
+    const totalExpenses = financialSummary.total_expenses + financialSummary.total_invested;
     return {
       income: financialSummary.total_income,
       expenses: totalExpenses,
@@ -166,18 +123,16 @@ const Financial = () => {
       );
     }, [yearlyPerformance, yearTransactions, selectedEntityType]);
 
-  // Handlers that reload data
+  // Mutations refresh every derived query (list, dashboards, overview, limits, goals)
   const handleAddTransaction = async (_newTransaction: Transaction) => {
-    // Dialog already called addTransaction API — just reload data
-    await loadData();
+    // The dialog already called the add API: just refresh the data
+    await onTransactionCreated();
   };
   const handleEditTransaction = async (id: number, updated: Partial<Transaction>) => {
-    await FinancialService.updateTransaction(id, updated);
-    await loadData();
+    await updateTransaction(id, updated);
   };
   const handleDeleteTransaction = async (id: number) => {
-    await FinancialService.deleteTransaction(id);
-    await loadData();
+    await deleteTransaction(id);
   };
 
   const handleMonthSelect = useCallback((monthIndex: number, year: number) => {
@@ -193,7 +148,7 @@ const Financial = () => {
     };
     setHighlightedMonth(sel);
     // Reset current flip and store the month in a ref
-    // The flip will be activated inside loadData when fresh data arrives
+    // The flip will be activated by the effect above when fresh data arrives
     setSelectedMonth(null);
     requestedMonthRef.current = sel;
   }, []);
@@ -236,47 +191,61 @@ const Financial = () => {
     requestedMonthRef.current = null;
   }, [selectedMonth]);
 
-  // Filter and sort transactions
-  const filteredTransactions = useMemo(
-    () =>
-      selectedEntityType === 'all'
-        ? transactions
-        : transactions.filter(t =>
-            normalizeEntityType(t.entity_type) === normalizeEntityType(selectedEntityType)
-          ),
-    [transactions, selectedEntityType]
-  );
-  const sortedTransactions = useMemo(
-    () =>
-      [...filteredTransactions].sort(
-        (a, b) => new Date(b.transaction_date).getTime() - new Date(a.transaction_date).getTime()
-      ),
-    [filteredTransactions]
-  );
-
   const currentPeriodExpenses = monthlyBalance.expenses;
   const sidebar = useSidebar();
 
-  console.log('entrada', incomeBreakdown)
+  // Mobile: the month stepper in the top bar replaces the range picker
+  const fromTime = selectedDateRange.from.getTime();
+  const mobileMonth = useMemo(() => toYearMonth(new Date(fromTime)), [fromTime]);
+  const handleMobileMonthChange = useCallback((ym: YearMonth) => {
+    const from = new Date(ym.year, ym.month - 1, 1);
+    setSelectedDateRange({ from, to: endOfMonth(from) });
+  }, []);
+
+  if (isMobile) {
+    return (
+      <div className="min-h-screen bg-gradient-subtle">
+        <FinancialMobile
+          month={mobileMonth}
+          onMonthChange={handleMobileMonthChange}
+          entityType={selectedEntityType}
+          onEntityTypeChange={setSelectedEntityType}
+          dateRange={selectedDateRange}
+          statement={financialSummary}
+          creditCardLimit={financialSummary?.credit_card_limit || 0}
+          fixedExpenses={financialSummary?.fixed_expenses || 0}
+          variableExpenses={financialSummary?.variable_expenses || 0}
+          incomeBreakdown={incomeBreakdown}
+          categoryBreakdown={categoryBreakdown}
+          onEditTransaction={handleEditTransaction}
+          onDeleteTransaction={handleDeleteTransaction}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-gradient-subtle">
       <div className="flex">
-        <SidebarPanel open={sidebar.open} onClose={() => sidebar.toggle()} entityType={selectedEntityType} />
+        {isAdmin && (
+          <SidebarPanel open={sidebar.open} onClose={() => sidebar.toggle()} entityType={selectedEntityType} />
+        )}
         <div className="flex-1 min-w-0">
           <main className="w-full px-4 sm:px-6 lg:px-8 py-8 space-y-6">
             {/* Date Range Picker + Sidebar Toggle */}
             <div className="w-full flex justify-between items-center gap-2 mb-4">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => sidebar.toggle()}
-                className="flex items-center gap-1.5"
-                title="Metas e Compras"
-              >
-                <PanelRightOpen className={`h-4 w-4 transition-transform ${sidebar.open ? 'rotate-180' : ''}`} />
-                <span className="hidden sm:inline text-xs">Metas/Objetivos</span>
-              </Button>
+              {isAdmin && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => sidebar.toggle()}
+                  className="flex items-center gap-1.5"
+                  title="Metas e Compras"
+                >
+                  <PanelRightOpen className={`h-4 w-4 transition-transform ${sidebar.open ? 'rotate-180' : ''}`} />
+                  <span className="hidden sm:inline text-xs">Metas/Objetivos</span>
+                </Button>
+              )}
               <Popover>
                 <PopoverTrigger asChild>
                   <Button
@@ -319,16 +288,26 @@ const Financial = () => {
               </Popover>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 lg:gap-8 lg:h-[calc(100vh-200px)]">
+            {/* Âncoras de navegação para cada gráfico do dashboard */}
+            <ChartAnchors
+              items={[
+                { id: 'dashboard-ancora-metricas', label: 'Métricas' },
+                { id: 'dashboard-ancora-rendimento', label: 'Rendimento' },
+                { id: 'dashboard-ancora-fixos-variaveis', label: 'Fixos vs Variáveis' },
+                { id: 'dashboard-ancora-categorias', label: 'Categorias' },
+              ]}
+            />
+
+            <div data-testid="financial-dashboard-grid" className="grid grid-cols-1 lg:grid-cols-5 gap-4 lg:gap-8">
               {/* Dashboard */}
-              <div className="lg:col-span-3 animate-fade-in">
+              <div data-testid="financial-dashboard-cell" className="lg:col-span-3 animate-fade-in flex flex-col lg:min-h-[calc(100vh-200px)] lg:max-h-[calc(130vh-200px)] lg:overflow-hidden">
                 <FinancialDashboard
                   yearlyData={yearlyData}
                   totalInvested={monthlyBalance?.balance || 0}
                   monthlyGoal={financialSummary?.monthly_goal || 0}
                   currentMonthExpenses={currentPeriodExpenses}
                   dateRange={selectedDateRange}
-                  transactions={sortedTransactions}
+                  statement={financialSummary}
                   selectedMonth={selectedMonth}
                   highlightedMonth={highlightedMonth}
                   incomeBreakdown={incomeBreakdown}
@@ -343,10 +322,9 @@ const Financial = () => {
                 />
               </div>
               {/* Transactions List */}
-              <div className="lg:col-span-2 animate-slide-up">
-                <div className="bg-card rounded-lg shadow-card border border-border h-full">
+              <div className="lg:col-span-2 animate-slide-up flex flex-col lg:min-h-[calc(100vh-200px)] lg:max-h-[calc(130vh-200px)]">
+                <div className="bg-card rounded-lg shadow-card border border-border h-full flex flex-col min-h-0">
                   <TransactionList
-                    transactions={sortedTransactions}
                     monthlyBalance={monthlyBalance}
                     onAddTransaction={handleAddTransaction}
                     onEditTransaction={handleEditTransaction}
@@ -354,7 +332,6 @@ const Financial = () => {
                     dateRange={selectedDateRange}
                     selectedEntityType={selectedEntityType}
                     onEntityTypeChange={setSelectedEntityType}
-                    onReload={loadData}
                   />
                 </div>
               </div>

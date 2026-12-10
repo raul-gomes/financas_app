@@ -1,12 +1,33 @@
 import * as React from "react"
 import { useState } from "react"
 import { cn } from "@/lib/utils"
+import { BANK_COLORS, bankInitials, bankLogoUrl } from "@/lib/bankLogo"
 
-export const BANK_LOGO_CDN =
-  "https://cdn.jsdelivr.net/gh/wesguirra/brazil-bank-data@main/bank-logos/256/png"
-
-/** URL do logo a partir do código FEBRABAN (ex.: '260' → .../260.png). */
-export const bankLogoUrl = (code: string) => `${BANK_LOGO_CDN}/${code.padStart(3, "0")}.png`
+/** Fallback padrão com iniciais coloridas (usado por Settings e pelo modal de transação). */
+export function BankLogoFallback({
+  name,
+  index = 0,
+  size = "sm",
+  className,
+}: {
+  name: string
+  index?: number
+  size?: "xs" | "sm" | "md" | "lg"
+  className?: string
+}) {
+  return (
+    <span
+      className={cn(
+        "inline-flex shrink-0 items-center justify-center rounded font-bold leading-none text-primary-foreground",
+        sizeClasses[size],
+        BANK_COLORS[index % BANK_COLORS.length],
+        className,
+      )}
+    >
+      {bankInitials(name)}
+    </span>
+  )
+}
 
 interface BankLogoProps {
   /** Código FEBRABAN do banco. Se ausente, exibe o fallback. */

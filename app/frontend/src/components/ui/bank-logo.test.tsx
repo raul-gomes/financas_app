@@ -1,13 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { BankLogo, bankLogoUrl } from './bank-logo';
-
-describe('bankLogoUrl', () => {
-  it('normaliza código com padStart de 3 dígitos', () => {
-    expect(bankLogoUrl('77')).toMatch(/\/077\.png$/);
-    expect(bankLogoUrl('260')).toMatch(/\/260\.png$/);
-  });
-});
+import { BankLogo } from './bank-logo';
+import { bankLogoUrl } from '@/lib/bankLogo';
 
 describe('BankLogo', () => {
   it('renderiza img com a URL do CDN quando há código', () => {

@@ -72,7 +72,7 @@ export function DuplicateDialog({
       size="sm"
       title={
         <div className="flex items-center gap-2">
-          <AlertTriangle className="h-5 w-5 text-amber-500" />
+          <AlertTriangle className="h-5 w-5 text-warning" />
           Duplicata Encontrada
         </div>
       }
@@ -105,11 +105,11 @@ export function DuplicateDialog({
     >
         {isBulk && (
           <div className="flex items-center justify-between text-sm text-muted-foreground mb-4">
-            <Button variant="ghost" size="sm" disabled={currentIdx === 0} onClick={() => setCurrentIdx(i => i - 1)}>
+            <Button aria-label="Registro anterior" variant="ghost" size="sm" disabled={currentIdx === 0} onClick={() => setCurrentIdx(i => i - 1)}>
               <ChevronLeft className="h-4 w-4" />
             </Button>
             <span>{currentIdx + 1} de {total}</span>
-            <Button variant="ghost" size="sm" disabled={currentIdx >= total - 1} onClick={() => setCurrentIdx(i => i + 1)}>
+            <Button aria-label="Próximo registro" variant="ghost" size="sm" disabled={currentIdx >= total - 1} onClick={() => setCurrentIdx(i => i + 1)}>
               <ChevronRight className="h-4 w-4" />
             </Button>
           </div>
@@ -120,9 +120,9 @@ export function DuplicateDialog({
           <div className="rounded-lg border border-border p-3">
             <p className="text-xs font-medium text-muted-foreground mb-2">Transação existente:</p>
             <p className="font-medium">{current.existing.description}</p>
-            <p className="text-sm text-muted-foreground">
-              {formatCurrency(current.existing.amount)} — {new Date(current.existing.transaction_date).toLocaleDateString('en-US')}
-            </p>
+<p className="text-sm text-muted-foreground">
+                {formatCurrency(current.existing.amount)} — {new Date(current.existing.transaction_date).toLocaleDateString('pt-BR')}
+              </p>
             {current.existing.category_name && (
               <p className="text-xs text-muted-foreground mt-1">
                 {current.existing.category_name}{current.existing.subcategory_name ? ` / ${current.existing.subcategory_name}` : ''}
@@ -135,7 +135,7 @@ export function DuplicateDialog({
             <p className="text-xs font-medium text-primary mb-2">Nova transação:</p>
             <p className="font-medium">{current.newData.description}</p>
             <p className="text-sm text-muted-foreground">
-              {formatCurrency(current.newData.amount)} — {new Date(current.newData.transaction_date + 'T12:00:00').toLocaleDateString('en-US')}
+              {formatCurrency(current.newData.amount)} — {new Date(current.newData.transaction_date + 'T12:00:00').toLocaleDateString('pt-BR')}
             </p>
           </div>
         </div>

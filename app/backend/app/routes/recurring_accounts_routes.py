@@ -1,118 +1,57 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Request, Query
-from typing import List, Any, Optional
+"""Recurring-accounts routes: HTTP concerns only. Rules live in RecurringAccountService."""
 
-from app.db.repositories.recurring_account import ContaRecorrenteRepository
-from app.db.repositories.category import CategoriaRepository
-from app.db.repositories.subcategory import SubcategoriaRepository
+from fastapi import APIRouter, Depends, Query, Request, status
+
+from app.logger import log_api_request
+from app.routes.dependencies import get_recurring_account_reader, get_recurring_account_service
 from app.schemas.recurring_account import (
     ContaRecorrenteCreate,
-    ContaRecorrenteUpdate,
     ContaRecorrenteResponse,
-    GenerateRequest,
-    GenerateResponse,
+    ContaRecorrenteUpdate,
 )
-from app.schemas.categories import CategoriaCreate
-from app.schemas.subcategory import SubcategoriaCreate
-from app.logger import log_api_request
+from app.services.recurring_account_service import RecurringAccountService
 
 router = APIRouter(prefix="/recurring-accounts", tags=["Recurring Accounts"])
-
-
-async def _resolve_categoria_subcategoria(
-    payload: Any,
-    categoria_repo: CategoriaRepository,
-    subcategoria_repo: SubcategoriaRepository,
-) -> tuple[int, int]:
-    """Resolve category_id and subcategory_id, creating new ones if nome is provided."""
-    categoria_id = payload.category_id
-    subcategoria_id = payload.subcategory_id
-
-    # Resolve categoria
-    if categoria_id is None:
-        if not payload.category_name:
-            raise HTTPException(status_code=422, detail="category_id or category_name is required")
-        existing_cat = await categoria_repo.get_by_nome(payload.category_name)
-        if existing_cat:
-            categoria_id = existing_cat.id
-        else:
-            new_cat = await categoria_repo.create(CategoriaCreate(
-                category_name=payload.category_name,
-                entity_type=payload.entity_type,
-                limit=0,
-                type='expense',
-            ))
-            categoria_id = new_cat.id
-
-    # Resolve subcategoria
-    if subcategoria_id is None:
-        if not payload.subcategory_name:
-            raise HTTPException(status_code=422, detail="subcategory_id or subcategory_name is required")
-        existing_sub = await subcategoria_repo.get_by_nome_and_categoria(
-            payload.subcategory_name, categoria_id
-        )
-        if existing_sub:
-            subcategoria_id = existing_sub.id
-        else:
-            new_sub = await subcategoria_repo.create(categoria_id, SubcategoriaCreate(
-                subcategory_name=payload.subcategory_name,
-            ))
-            subcategoria_id = new_sub.id
-
-    return categoria_id, subcategoria_id
 
 
 @router.post("/", response_model=ContaRecorrenteResponse, status_code=status.HTTP_201_CREATED)
 async def create_conta_recorrente(
     request: Request,
     payload: ContaRecorrenteCreate,
-    repo: ContaRecorrenteRepository = Depends(),
-    categoria_repo: CategoriaRepository = Depends(),
-    subcategoria_repo: SubcategoriaRepository = Depends(),
+    service: RecurringAccountService = Depends(get_recurring_account_service),
 ):
     log = log_api_request(method="POST", endpoint=str(request.url), payload=payload.model_dump())
-    try:
-        cat_id, sub_id = await _resolve_categoria_subcategoria(payload, categoria_repo, subcategoria_repo)
-        payload.category_id = cat_id
-        payload.subcategory_id = sub_id
-        result = await repo.create(payload)
-        log.info(f"Conta recorrente {result.id} criada com {result.total_installments} parcelas")
-        return result
-    except HTTPException:
-        raise
-    except Exception as e:
-        log.error(f"Erro interno ao criar conta recorrente: {e}")
-        raise HTTPException(status_code=500, detail="Erro interno")
+    result = await service.create(payload)
+    log.info(f"Conta recorrente {result.id} criada com {result.total_installments} parcelas")
+    return result
 
 
-@router.get("/", response_model=List[ContaRecorrenteResponse])
+@router.get("/", response_model=list[ContaRecorrenteResponse])
 async def list_contas_recorrentes(
     request: Request,
-    entity_type: Optional[str] = Query(None, description="Filtrar por tipo de entidade: individual, business"),
+    entity_type: str | None = Query(
+        None, description="Filtrar por tipo de entidade: individual, business"
+    ),
     limit: int = Query(100, ge=1, le=500, description="Limite de itens por página"),
     offset: int = Query(0, ge=0, description="Offset para paginação"),
-    repo: ContaRecorrenteRepository = Depends(),
+    service: RecurringAccountService = Depends(get_recurring_account_reader),
 ):
-    log = log_api_request(method="GET", endpoint=str(request.url), entity_type=entity_type, limit=limit, offset=offset)
-    try:
-        contas = await repo.get_all(entity_type=entity_type, limit=limit, offset=offset)
-        log.info(f"{len(contas)} contas recorrentes listadas")
-        return contas
-    except Exception as e:
-        log.error(f"Erro ao listar contas recorrentes: {e}")
-        raise HTTPException(status_code=500, detail="Erro interno ao listar contas recorrentes")
+    log = log_api_request(
+        method="GET", endpoint=str(request.url), entity_type=entity_type, limit=limit, offset=offset
+    )
+    contas = await service.list_accounts(entity_type, limit, offset)
+    log.info(f"{len(contas)} contas recorrentes listadas")
+    return contas
 
 
 @router.get("/{conta_id}", response_model=ContaRecorrenteResponse)
 async def get_conta_recorrente(
     request: Request,
     conta_id: int,
-    repo: ContaRecorrenteRepository = Depends(),
+    service: RecurringAccountService = Depends(get_recurring_account_reader),
 ):
     log = log_api_request(method="GET", endpoint=str(request.url), conta_id=conta_id)
-    conta = await repo.get_by_id(conta_id)
-    if not conta:
-        log.warning(f"Conta recorrente {conta_id} nao encontrada")
-        raise HTTPException(status_code=404, detail="Conta recorrente nao encontrada")
+    conta = await service.get(conta_id)
     log.info(f"Conta recorrente {conta_id} retornada")
     return conta
 
@@ -122,9 +61,7 @@ async def update_conta_recorrente(
     request: Request,
     conta_id: int,
     payload: ContaRecorrenteUpdate,
-    repo: ContaRecorrenteRepository = Depends(),
-    categoria_repo: CategoriaRepository = Depends(),
-    subcategoria_repo: SubcategoriaRepository = Depends(),
+    service: RecurringAccountService = Depends(get_recurring_account_service),
 ):
     log = log_api_request(
         method="PUT",
@@ -132,17 +69,7 @@ async def update_conta_recorrente(
         conta_id=conta_id,
         payload=payload.model_dump(exclude_unset=True),
     )
-    # Resolve categoria/subcategoria from names if provided
-    if payload.category_name or payload.subcategory_name:
-        cat_id, sub_id = await _resolve_categoria_subcategoria(
-            payload, categoria_repo, subcategoria_repo  # type: ignore
-        )
-        payload.category_id = cat_id
-        payload.subcategory_id = sub_id
-    conta = await repo.update(conta_id, payload)
-    if not conta:
-        log.warning(f"Conta recorrente {conta_id} nao encontrada")
-        raise HTTPException(status_code=404, detail="Conta recorrente nao encontrada")
+    conta = await service.update(conta_id, payload)
     log.info(f"Conta recorrente {conta_id} atualizada")
     return conta
 
@@ -151,51 +78,21 @@ async def update_conta_recorrente(
 async def delete_conta_recorrente(
     request: Request,
     conta_id: int,
-    repo: ContaRecorrenteRepository = Depends(),
+    service: RecurringAccountService = Depends(get_recurring_account_service),
 ):
     log = log_api_request(method="DELETE", endpoint=str(request.url), conta_id=conta_id)
-    try:
-        deleted = await repo.delete(conta_id)
-        if not deleted:
-            log.warning(f"Conta recorrente {conta_id} nao encontrada")
-            raise HTTPException(status_code=404, detail="Conta recorrente nao encontrada")
-        log.info(f"Conta recorrente {conta_id} excluida")
-        return deleted
-    except HTTPException:
-        raise
-    except Exception as e:
-        log.error(f"Erro ao excluir conta recorrente {conta_id}: {e}")
-        raise HTTPException(status_code=500, detail="Erro interno ao excluir conta recorrente")
+    deleted = await service.delete(conta_id)
+    log.info(f"Conta recorrente {conta_id} excluida")
+    return deleted
 
 
 @router.post("/{conta_id}/renew", response_model=ContaRecorrenteResponse)
 async def renew_conta_recorrente(
     request: Request,
     conta_id: int,
-    repo: ContaRecorrenteRepository = Depends(),
+    service: RecurringAccountService = Depends(get_recurring_account_service),
 ):
     log = log_api_request(method="POST", endpoint=str(request.url), conta_id=conta_id)
-    conta = await repo.renew(conta_id)
-    if not conta:
-        log.warning(f"Conta recorrente {conta_id} nao encontrada")
-        raise HTTPException(status_code=404, detail="Conta recorrente nao encontrada")
+    conta = await service.renew(conta_id)
     log.info(f"Conta recorrente {conta_id} renovada")
     return conta
-
-
-@router.post("/generate", response_model=GenerateResponse)
-async def generate_recurrent_transactions(
-    request: Request,
-    payload: GenerateRequest,
-    repo: ContaRecorrenteRepository = Depends(),
-):
-    log = log_api_request(method="POST", endpoint=str(request.url), payload=payload.model_dump())
-    try:
-        geradas, detalhes = await repo.generate_pending_transactions(payload)
-        log.info(f"{geradas} transacoes recorrentes geradas")
-        return GenerateResponse(generated=geradas, details=detalhes)
-    except HTTPException:
-        raise
-    except Exception as e:
-        log.error(f"Erro ao gerar transacoes recorrentes: {type(e).__name__}: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Erro interno ao gerar transacoes recorrentes: {str(e)}")

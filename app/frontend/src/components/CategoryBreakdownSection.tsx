@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { Card } from '@/components/ui/card';
 import { AnimatedNumber } from './AnimatedNumber';
 import { CategoryBreakdown, CategoryExpense } from '@/types/financial';
-import { formatCurrency } from '@/lib/format';
+import { formatCurrency, formatNumber } from '@/lib/format';
 
 interface CategoryBreakdownSectionProps {
   categoryBreakdown: CategoryBreakdown | null;
@@ -53,7 +53,7 @@ export function CategoryBreakdownSection({
   }, [categoryBreakdown]);
 
   return (
-    <Card className="shadow-card border-none h-full">
+    <Card data-testid="category-box" className="shadow-card border-none h-full lg:min-h-0 lg:overflow-y-auto">
       <div className="p-4">
         <h3 className="text-lg font-semibold mb-4">Gastos por Categoria</h3>
         {dynamicCategoryExpenses.length === 0 ? (
@@ -83,7 +83,7 @@ export function CategoryBreakdownSection({
                       <AnimatedNumber
                         value={category.percentage}
                         duration={800}
-                        format={(v) => v.toFixed(1)}
+                        format={(v) => formatNumber(v, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
                         suffix="%"
                         withDelay={200 + idxCat * 150}
                       />
@@ -109,10 +109,9 @@ export function CategoryBreakdownSection({
                         )
                         .map(([subcat, amt], idxSub) => {
                           const amount = amt as number;
+                          const limite = category.subcategories?.limite ?? 0;
                           const widthPercent =
-                            category.subcategories.limite > 0
-                              ? (amount / category.subcategories.limite) * 100
-                              : 0;
+                            limite > 0 ? (amount / limite) * 100 : 0;
                           const hue = (idxSub * 60 + idxCat * 15) % 360;
                           const bgColor = `hsl(${hue},60%,55%)`;
                           return (

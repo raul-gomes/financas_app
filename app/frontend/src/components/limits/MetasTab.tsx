@@ -1,4 +1,7 @@
-import { useEffect, useState, useCallback } from 'react'
+import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { useErrorToast } from '@/hooks/queries/useErrorToast'
+import { invalidateDomain, toBackendEntityType, useGoals } from '@/hooks/queries/useLimitsQueries'
 import {
     Card,
     CardHeader,
@@ -10,9 +13,10 @@ import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { Target, PlusCircle, Pencil, Trash2, CheckCircle2, Search, RotateCcw, Save } from 'lucide-react'
 import { useToast } from '@/hooks/use-toast'
-import { MetasService } from '@/services/goalsService'
+import { GoalDeleteRefusedError, MetasService } from '@/services/goalsService'
 import type { Meta } from '@/types/goals'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { formatCurrency, formatDate } from '@/lib/format';
 
 interface MetasTabProps {
     entityTypeFilter?: 'pf' | 'pj' | 'all'
@@ -20,8 +24,9 @@ interface MetasTabProps {
 
 // ===== Metas Tab =====
 export const MetasTab = ({ entityTypeFilter = 'all' }: MetasTabProps) => {
-    const [metas, setMetas] = useState<Meta[]>([])
-    const [loading, setLoading] = useState(false)
+    const queryClient = useQueryClient()
+    const { data: metas = [], isPending: loading, isError } = useGoals(entityTypeFilter)
+    useErrorToast(isError, 'Falha ao carregar metas.')
     const [formNome, setFormNome] = useState('')
     const [formValor, setFormValor] = useState('')
     const [editingMeta, setEditingMeta] = useState<Meta | null>(null)
@@ -32,25 +37,12 @@ export const MetasTab = ({ entityTypeFilter = 'all' }: MetasTabProps) => {
     const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null)
     const { toast } = useToast()
 
-    const loadMetas = useCallback(async () => {
-        setLoading(true)
-        try {
-            const entityTypeParam = entityTypeFilter === 'all' ? undefined : (entityTypeFilter === 'pf' ? 'individual' : 'business')
-            const data = await MetasService.list(entityTypeParam)
-            setMetas(data)
-        } catch {
-            toast({ title: 'Erro', description: 'Falha ao carregar metas.', variant: 'destructive' })
-        } finally {
-            setLoading(false)
-        }
-    }, [toast, entityTypeFilter])
-
-    useEffect(() => { loadMetas() }, [loadMetas])
+    const loadMetas = () => invalidateDomain(queryClient, 'goals')
 
     const handleCreate = async () => {
         if (!formNome.trim() || !formValor) return
         try {
-            const entityTypeParam = entityTypeFilter === 'all' ? undefined : (entityTypeFilter === 'pf' ? 'individual' : 'business')
+            const entityTypeParam = toBackendEntityType(entityTypeFilter)
             await MetasService.create({
                 subcategory_name: formNome.trim(),
                 target_amount: parseFloat(formValor),
@@ -85,8 +77,10 @@ export const MetasTab = ({ entityTypeFilter = 'all' }: MetasTabProps) => {
             await MetasService.delete(id)
             toast({ title: 'Sucesso', description: 'Meta excluída!' })
             loadMetas()
-        } catch {
-            toast({ title: 'Erro', description: 'Falha ao excluir meta.', variant: 'destructive' })
+        } catch (error) {
+            // A refusal (goal with contributions) carries the reason; anything else stays generic
+            const reason = error instanceof GoalDeleteRefusedError ? error.message : 'Falha ao excluir meta.'
+            toast({ title: 'Erro', description: reason, variant: 'destructive' })
         }
     }
 
@@ -138,7 +132,7 @@ export const MetasTab = ({ entityTypeFilter = 'all' }: MetasTabProps) => {
                     </CardTitle>
                 </CardHeader>
                 <CardContent>
-                    <div className="flex items-end gap-4">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:gap-4">
                         <div className="flex-1 space-y-2">
                             <Label>Nome da Meta</Label>
                             <Input
@@ -147,7 +141,7 @@ export const MetasTab = ({ entityTypeFilter = 'all' }: MetasTabProps) => {
                                 onChange={e => setFormNome(e.target.value)}
                             />
                         </div>
-                        <div className="w-40 space-y-2">
+                        <div className="w-full space-y-2 sm:w-40">
                             <Label>Valor Alvo (R$)</Label>
                             <Input
                                 type="number"
@@ -158,8 +152,8 @@ export const MetasTab = ({ entityTypeFilter = 'all' }: MetasTabProps) => {
                                 onChange={e => setFormValor(e.target.value)}
                             />
                         </div>
-                        <Button onClick={handleCreate} disabled={!formNome.trim() || !formValor}>
-                            <PlusCircle className="h-4 w-4 mr-2" />Create Meta
+                        <Button onClick={handleCreate} disabled={!formNome.trim() || !formValor} className="max-sm:w-full">
+                            <PlusCircle className="h-4 w-4 mr-2" />Criar meta
                         </Button>
                     </div>
                 </CardContent>
@@ -198,36 +192,36 @@ export const MetasTab = ({ entityTypeFilter = 'all' }: MetasTabProps) => {
                             {ativasFiltradas.map(meta => (
                                 <div key={meta.id} className="border rounded-lg p-4">
                                     {editingMeta?.id === meta.id ? (
-                                        <div className="flex items-end gap-3">
+                                        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
                                             <div className="flex-1 space-y-1">
                                                 <Label className="text-xs">Nome</Label>
                                                 <Input value={editNome} onChange={e => setEditNome(e.target.value)} />
                                             </div>
-                                            <div className="w-36 space-y-1">
+                                            <div className="w-full space-y-1 sm:w-36">
                                                 <Label className="text-xs">Valor Alvo</Label>
                                                 <Input type="number" min="0" step="0.01" value={editValor} onChange={e => setEditValor(e.target.value)} />
                                             </div>
                                             <Button size="sm" onClick={() => handleUpdate(meta.id)} disabled={!editNome.trim() || !editValor}>
                                                 <Save className="h-3.5 w-3.5 mr-1" />Salvar
                                             </Button>
-                                            <Button size="sm" variant="outline" onClick={() => setEditingMeta(null)}>Cancel</Button>
+                                            <Button size="sm" variant="outline" onClick={() => setEditingMeta(null)}>Cancelar</Button>
                                         </div>
                                     ) : (
                                         <div className="flex items-center justify-between">
                                             <div>
                                                 <p className="font-medium">{meta.subcategory_name}</p>
                                                 <p className="text-sm text-muted-foreground">
-                                                    R$ {meta.target_amount.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                                                    {formatCurrency(meta.target_amount)}
                                                 </p>
                                             </div>
                                             <div className="flex gap-1">
-                                                <Button variant="ghost" size="sm" onClick={() => handleConcluir(meta.id)} className="text-green-600 hover:text-green-700">
+                                                <Button aria-label="Concluir meta" variant="ghost" size="sm" onClick={() => handleConcluir(meta.id)} className="text-success hover:text-success/80">
                                                     <CheckCircle2 className="h-4 w-4" />
                                                 </Button>
-                                                <Button variant="ghost" size="sm" onClick={() => startEdit(meta)}>
+                                                <Button aria-label="Editar meta" variant="ghost" size="sm" onClick={() => startEdit(meta)}>
                                                     <Pencil className="h-4 w-4" />
                                                 </Button>
-                                                <Button variant="ghost" size="sm" onClick={() => handleDelete(meta.id)}>
+                                                <Button aria-label="Excluir meta" variant="ghost" size="sm" onClick={() => handleDelete(meta.id)}>
                                                     <Trash2 className="h-4 w-4 text-destructive" />
                                                 </Button>
                                             </div>
@@ -245,7 +239,7 @@ export const MetasTab = ({ entityTypeFilter = 'all' }: MetasTabProps) => {
                 <Card>
                     <CardHeader>
                         <CardTitle className="text-lg flex items-center gap-2">
-                            <CheckCircle2 className="h-5 w-5 text-green-500" />
+                            <CheckCircle2 className="h-5 w-5 text-success" />
                             Concluídas ({concluidas.length})
                         </CardTitle>
                     </CardHeader>
@@ -264,24 +258,24 @@ export const MetasTab = ({ entityTypeFilter = 'all' }: MetasTabProps) => {
                                 <p className="text-muted-foreground text-center py-4 text-sm">Nenhuma meta encontrada.</p>
                             ) : (
                                 concluidasFiltradas.map(meta => (
-                                    <div key={meta.id} className="border border-green-200 rounded-lg p-4 bg-green-50/30">
+                                    <div key={meta.id} className="border border-success/30 rounded-lg p-4 bg-success/5">
                                         <div className="flex items-center justify-between">
                                             <div>
-                                                <p className="font-medium text-green-700">{meta.subcategory_name}</p>
-                                                <p className="text-sm text-green-600">
-                                                    R$ {meta.target_amount.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                                                <p className="font-medium text-success">{meta.subcategory_name}</p>
+                                                <p className="text-sm text-success">
+                                                    {formatCurrency(meta.target_amount)}
                                                 </p>
                                                 {meta.completed_at && (
                                                     <p className="text-xs text-muted-foreground mt-0.5">
-                                                        Concluída em {new Date(meta.completed_at + 'T12:00:00').toLocaleDateString('en-US')}
+                                                        Concluída em {formatDate(meta.completed_at)}
                                                     </p>
                                                 )}
                                             </div>
                                             <div className="flex gap-1">
-                                                <Button variant="ghost" size="sm" onClick={() => handleReativar(meta.id)} className="text-amber-600 hover:text-amber-700">
+                                                <Button aria-label="Reativar meta" variant="ghost" size="sm" onClick={() => handleReativar(meta.id)} className="text-warning hover:text-warning/80">
                                                     <RotateCcw className="h-4 w-4" />
                                                 </Button>
-                                                <Button variant="ghost" size="sm" onClick={() => handleDelete(meta.id)}>
+                                                <Button aria-label="Excluir meta" variant="ghost" size="sm" onClick={() => handleDelete(meta.id)}>
                                                     <Trash2 className="h-4 w-4 text-destructive" />
                                                 </Button>
                                             </div>

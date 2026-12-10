@@ -1,96 +1,68 @@
-const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
+import type { z } from 'zod';
+import { apiFetch } from '@/lib/api';
+import { parseApi, parseResponse } from '@/lib/parse';
+import {
+  profileSchema, userBankSchema, userBankListSchema, brasilApiBankListSchema,
+  brasilApiBankSchema, pluggyValidateSchema, pluggyAccountsSchema, syncResultSchema,
+} from '@/schemas/settings';
 
-export interface Profile {
-  id: number;
-  name: string;
-  email: string;
-  pluggy_api_key?: string;
-  created_at: string;
-  updated_at: string;
-}
+/** The pluggy key itself never leaves the backend (only `has_pluggy_key`). */
+export type Profile = z.infer<typeof profileSchema>;
 
+/** E-mail and password are changed through Supabase Auth, not this API. */
 export interface ProfileUpdate {
   name?: string;
-  email?: string;
-  password?: string;
+  /** Empty string removes the stored key. */
   pluggy_api_key?: string;
 }
 
-export interface PluggyAccount {
-  id: string;
-  name: string;
-  type: string;
-  balance: number;
-  currencyCode: string;
-}
-
-export interface PluggyItem {
-  id: string;
-  status: string;
-  institution_name: string;
-  institution_number?: string;
-}
-
-export interface SyncResult {
-  message: string;
-  imported: number;
-  accounts: number;
-}
-
-export interface UserBank {
-  id: number;
-  bank_code: string;
-  bank_name: string;
-  created_at: string;
-}
+export type PluggyAccountsResponse = z.infer<typeof pluggyAccountsSchema>;
+export type PluggyAccount = PluggyAccountsResponse['accounts'][number];
+export type PluggyItem = PluggyAccountsResponse['items'][number];
+export type SyncResult = z.infer<typeof syncResultSchema>;
+export type UserBank = z.infer<typeof userBankSchema>;
+export type BrasilApiBank = z.infer<typeof brasilApiBankSchema>;
 
 export interface BankCreate {
   bank_code: string;
   bank_name: string;
 }
 
-export interface BrasilApiBank {
-  code: string | null;
-  name: string;
-  fullName: string;
-  ispb: string;
-}
-
 export class SettingsService {
   static async getProfile(): Promise<Profile> {
-    const res = await fetch(`${API_BASE_URL}/settings/profile`);
+    const res = await apiFetch(`/settings/profile`);
     if (!res.ok) throw new Error(`Erro ${res.status} ao obter perfil`);
-    return res.json();
+    return parseResponse(res, profileSchema, 'obter perfil');
   }
 
   static async updateProfile(payload: ProfileUpdate): Promise<Profile> {
-    const res = await fetch(`${API_BASE_URL}/settings/profile`, {
+    const res = await apiFetch(`/settings/profile`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
     if (!res.ok) throw new Error(`Erro ${res.status} ao atualizar perfil`);
-    return res.json();
+    return parseResponse(res, profileSchema, 'atualizar perfil');
   }
 
   static async listBanks(): Promise<UserBank[]> {
-    const res = await fetch(`${API_BASE_URL}/settings/banks`);
+    const res = await apiFetch(`/settings/banks`);
     if (!res.ok) throw new Error(`Erro ${res.status} ao listar bancos`);
-    return res.json();
+    return parseResponse(res, userBankListSchema, 'listar bancos');
   }
 
   static async addBank(payload: BankCreate): Promise<UserBank> {
-    const res = await fetch(`${API_BASE_URL}/settings/banks`, {
+    const res = await apiFetch(`/settings/banks`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
     if (!res.ok) throw new Error(`Erro ${res.status} ao adicionar banco`);
-    return res.json();
+    return parseResponse(res, userBankSchema, 'adicionar banco');
   }
 
   static async removeBank(bankId: number): Promise<void> {
-    const res = await fetch(`${API_BASE_URL}/settings/banks/${bankId}`, {
+    const res = await apiFetch(`/settings/banks/${bankId}`, {
       method: 'DELETE',
     });
     if (!res.ok && res.status !== 204) throw new Error(`Erro ${res.status} ao remover banco`);
@@ -103,7 +75,7 @@ export class SettingsService {
     if (!this.#banksCache) {
       const res = await fetch(`https://brasilapi.com.br/api/banks/v1`);
       if (!res.ok) return [];
-      this.#banksCache = await res.json();
+      this.#banksCache = await parseResponse(res, brasilApiBankListSchema, 'buscar bancos');
     }
     const allBanks = this.#banksCache;
     const q = query.toLowerCase();
@@ -141,30 +113,32 @@ export class SettingsService {
   // ── Meu Pluggy ─────────────────────────────────────────
 
   static async validatePluggyKey(): Promise<{ valid: boolean; message: string }> {
-    const res = await fetch(`${API_BASE_URL}/pluggy/validate-key`);
+    const res = await apiFetch(`/pluggy/validate-key`);
     if (!res.ok) throw new Error(`Erro ${res.status} ao validar chave`);
-    return res.json();
+    return parseResponse(res, pluggyValidateSchema, 'validar chave');
   }
 
   static async listPluggyAccounts(): Promise<{ accounts: PluggyAccount[]; items: PluggyItem[] }> {
-    const res = await fetch(`${API_BASE_URL}/pluggy/accounts`);
+    const res = await apiFetch(`/pluggy/accounts`);
     if (!res.ok) throw new Error(`Erro ${res.status} ao listar contas`);
-    return res.json();
+    return parseResponse(res, pluggyAccountsSchema, 'listar contas');
   }
 
   static async syncPluggy(): Promise<SyncResult> {
-    const res = await fetch(`${API_BASE_URL}/pluggy/sync`, { method: 'POST' });
+    const res = await apiFetch(`/pluggy/sync`, { method: 'POST' });
     if (!res.ok) throw new Error(`Erro ${res.status} ao sincronizar`);
-    return res.json();
+    return parseResponse(res, syncResultSchema, 'sincronizar');
   }
 
   // ── Export ──────────────────────────────────────────────
 
   static getExportCsvUrl(startDate: string, endDate: string): string {
+    const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
     return `${API_BASE_URL}/export/csv?start_date=${encodeURIComponent(startDate)}&end_date=${encodeURIComponent(endDate)}`;
   }
 
   static getExportOfxUrl(startDate: string, endDate: string): string {
+    const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
     return `${API_BASE_URL}/export/ofx?start_date=${encodeURIComponent(startDate)}&end_date=${encodeURIComponent(endDate)}`;
   }
 

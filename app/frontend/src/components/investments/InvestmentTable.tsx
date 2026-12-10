@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Plus, Edit, Trash2, TrendingUp, TrendingDown, Search } from 'lucide-react';
 import { AddInvestmentDialog } from '@/components/dialogs/AddInvestmentDialog';
 import { EditInvestmentDialog } from '@/components/dialogs/EditInvestmentDialog';
-import { formatCurrency } from '@/lib/format';
+import { formatCurrency, formatPercent } from '@/lib/format';
 import { EmptyState } from '@/components/ui/empty-state';
 
 interface InvestmentTableProps {
@@ -30,7 +30,7 @@ export const InvestmentTable = ({
 
   const formatPercentage = (percentage: number) => {
     const sign = percentage >= 0 ? '+' : '';
-    return `${sign}${percentage.toFixed(2)}%`;
+    return `${sign}${formatPercent(percentage)}`;
   };
 
   // Filtrar investimentos por busca
@@ -60,19 +60,19 @@ export const InvestmentTable = ({
         </div>
         <div className="flex items-center gap-1 mt-1">
           {investment.profit >= 0 ? (
-            <TrendingUp className="h-3 w-3 text-green-500" />
+            <TrendingUp className="h-3 w-3 text-success" />
           ) : (
-            <TrendingDown className="h-3 w-3 text-red-500" />
+            <TrendingDown className="h-3 w-3 text-destructive" />
           )}
           <span className={`text-xs font-medium ${
-            investment.profit >= 0 ? 'text-green-500' : 'text-red-500'
+            investment.profit >= 0 ? 'text-success' : 'text-destructive'
           }`}>
             {formatCurrency(investment.profit)} ({formatPercentage(investment.profitPercentage)})
           </span>
         </div>
       </div>
       <div className="flex items-center gap-1">
-        <Button
+        <Button aria-label="Editar investimento"
           variant="ghost"
           size="icon"
           className="h-8 w-8"
@@ -80,7 +80,7 @@ export const InvestmentTable = ({
         >
           <Edit className="h-3 w-3" />
         </Button>
-        <Button
+        <Button aria-label="Excluir investimento"
           variant="ghost"
           size="icon"
           className="h-8 w-8 text-destructive hover:text-destructive"

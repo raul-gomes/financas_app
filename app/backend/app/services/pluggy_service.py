@@ -4,11 +4,12 @@ Service for interacting with Meu Pluggy API (meu.pluggy.ai).
 Each user has their own API key from meu.pluggy.ai.
 This service uses that key to fetch accounts and transactions.
 """
-import httpx
-from typing import List, Optional
-from datetime import date, datetime
-from fastapi import HTTPException, status
 
+from datetime import date, datetime
+
+import httpx
+
+from app.core.errors import DomainError, UpstreamError, ValidationError
 from app.logger import logger
 
 PLUGGY_API_BASE = "https://api.pluggy.ai"
@@ -16,18 +17,20 @@ PLUGGY_API_BASE = "https://api.pluggy.ai"
 
 class PluggyAccount:
     """Represents a bank account from Pluggy."""
+
     id: str
     type: str  # BANK, CREDIT, INVESTMENT
     subtype: str
     name: str
     balance: float
     currency_code: str
-    bank_code: Optional[str] = None
-    bank_name: Optional[str] = None
+    bank_code: str | None = None
+    bank_name: str | None = None
 
 
 class PluggyTransaction:
     """Represents a financial transaction from Pluggy."""
+
     id: str
     description: str
     amount: float
@@ -40,12 +43,13 @@ class PluggyTransaction:
 
 class PluggyItem:
     """Represents a connected bank item."""
+
     id: str
     status: str
     institution_name: str
-    institution_number: Optional[str] = None
+    institution_number: str | None = None
     created_at: datetime
-    last_updated_at: Optional[datetime] = None
+    last_updated_at: datetime | None = None
 
 
 MAX_PAGES = 50  # Safety limit for pagination
@@ -75,7 +79,7 @@ class PluggyService:
     async def close(self):
         await self.client.aclose()
 
-    async def _get(self, path: str, params: dict = None) -> dict:
+    async def _get(self, path: str, params: dict | None = None) -> dict:
         """Make a GET request to the Pluggy API."""
         try:
             response = await self.client.get(path, params=params)
@@ -83,23 +87,16 @@ class PluggyService:
             return response.json()
         except httpx.HTTPStatusError as e:
             if e.response.status_code == 401:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="API Key inválida. Verifique sua chave no Meu Pluggy."
-                )
+                raise ValidationError("API Key inválida. Verifique sua chave no Meu Pluggy.") from e
             logger.error(f"Pluggy API error: {e.response.text}")
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail=f"Erro ao conectar com Meu Pluggy: {e.response.status_code}"
-            )
+            raise UpstreamError(f"Erro ao conectar com Meu Pluggy: {e.response.status_code}") from e
         except httpx.RequestError as e:
             logger.error(f"Pluggy request error: {e}")
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail="Não foi possível conectar ao Meu Pluggy. Verifique sua conexão."
-            )
+            raise UpstreamError(
+                "Não foi possível conectar ao Meu Pluggy. Verifique sua conexão."
+            ) from e
 
-    async def fetch_items(self) -> List[PluggyItem]:
+    async def fetch_items(self) -> list[PluggyItem]:
         """Fetch all connected bank items (connections)."""
         data = await self._get("/items")
         items = []
@@ -114,7 +111,7 @@ class PluggyService:
             items.append(item)
         return items
 
-    async def fetch_accounts(self) -> List[dict]:
+    async def fetch_accounts(self) -> list[dict]:
         """Fetch all accounts from connected banks."""
         data = await self._get("/accounts")
         return data.get("results", [])
@@ -122,9 +119,9 @@ class PluggyService:
     async def fetch_transactions(
         self,
         account_id: str,
-        from_date: Optional[date] = None,
-        to_date: Optional[date] = None,
-    ) -> List[dict]:
+        from_date: date | None = None,
+        to_date: date | None = None,
+    ) -> list[dict]:
         """Fetch transactions for a specific account."""
         params = {"accountId": account_id}
         if from_date:
@@ -150,5 +147,5 @@ class PluggyService:
         try:
             await self.fetch_items()
             return True
-        except HTTPException:
+        except DomainError:
             return False

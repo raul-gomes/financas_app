@@ -1,6 +1,6 @@
 import React, { memo, useEffect, useRef, useState } from 'react';
-import { formatCurrency } from '@/lib/format';
-import * as d3 from 'd3';
+import { formatCurrency, escapeHtml, formatCompactNumber } from '@/lib/format';
+import * as d3 from '@/lib/d3';
 import { YearlyData } from '@/types/financial';
 
 interface D3BarChartProps {
@@ -23,6 +23,12 @@ function D3BarChartBase({
   const svgRef = useRef<SVGSVGElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const [dims, setDims] = useState({ width, height });
+  // The latest click handler is read through a ref, so a new callback identity from the parent
+  // (it is recreated on every render) does not redraw the whole chart.
+  const onBarClickRef = useRef(onBarClick);
+  useEffect(() => {
+    onBarClickRef.current = onBarClick;
+  }, [onBarClick]);
 
   // ResizeObserver to make the chart responsive
   useEffect(() => {
@@ -161,7 +167,7 @@ function D3BarChartBase({
         .attr('x2', innerWidth)
         .attr('y1', yScale(monthlyGoal))
         .attr('y2', yScale(monthlyGoal))
-        .attr('stroke', '#ef4444')
+        .attr('stroke', 'hsl(var(--destructive))')
         .attr('stroke-width', 2)
         .attr('stroke-dasharray', '5,5');
 
@@ -173,7 +179,7 @@ function D3BarChartBase({
         .attr('fill', 'hsl(var(--destructive))')
         .style('font-size', '13px')
         .style('font-weight', 'bold')
-        .text(`Limite: R$ ${monthlyGoal.toLocaleString('en-US')}`);
+        .text(`Limite: ${formatCurrency(monthlyGoal)}`);
 
       // Add hover effect to goal line
       goalLine
@@ -209,7 +215,7 @@ function D3BarChartBase({
     g.append('g')
       .call(d3.axisLeft(yScale).ticks(6).tickFormat(d => {
         const value = Number(d);
-        if (value >= 1000) return `${(value / 1000).toFixed(0)}k`;
+        if (value >= 1000) return formatCompactNumber(value);
         return value.toString();
       }))
       .selectAll('text')
@@ -230,15 +236,15 @@ function D3BarChartBase({
       .style('border-radius', '8px')
       .style('padding', '10px')
       .style('font-size', '13px')
-      .style('box-shadow', '0 4px 6px -1px rgb(0 0 0 / 0.1)')
+      .style('box-shadow', 'var(--shadow-elegant)')
       .style('z-index', '1000')
       .style('pointer-events', 'none')
       .style('max-width', '90vw');
 
     // Add hover and click effects
-    g.selectAll('.income-bar, .expense-bar, .investment-bar')
+    g.selectAll<SVGRectElement, YearlyData>('.income-bar, .expense-bar, .investment-bar')
       .style('cursor', 'pointer')
-        .on('mouseover', function(event, d: any) {
+        .on('mouseover', function(event, d) {
           const isIncome = d3.select(this).classed('income-bar');
           const isExpense = d3.select(this).classed('expense-bar');
           const isInvestment = d3.select(this).classed('investment-bar');
@@ -252,8 +258,8 @@ function D3BarChartBase({
             .style('visibility', 'visible')
             .html(`
               <div>
-                <strong>Mês: ${d.month}</strong><br/>
-                ${type}: ${formatCurrency(value)}<br/>
+                <strong>Mês: ${escapeHtml(d.month)}</strong><br/>
+                ${escapeHtml(type)}: ${formatCurrency(value)}<br/>
                 <span class="text-[10px] text-muted-foreground">Clique para detalhes</span>
               </div>
             `);
@@ -266,10 +272,8 @@ function D3BarChartBase({
         .on('mouseout', function() {
           tooltip.style('visibility', 'hidden');
         })
-        .on('click', function(event, d: any) {
-          if (onBarClick) {
-            onBarClick(d.month);
-          }
+        .on('click', function(event, d) {
+          onBarClickRef.current?.(d.month);
         });
 
     // Cleanup function

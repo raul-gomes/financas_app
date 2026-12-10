@@ -1,4 +1,8 @@
-import { useEffect, useState, useCallback } from 'react'
+import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { useErrorToast } from '@/hooks/queries/useErrorToast'
+import { useRecurringAccounts } from '@/hooks/queries/useLimitsQueries'
+import { invalidateRecurringData } from '@/hooks/queries/useRecurringQueries'
 import { Button } from '@/components/ui/button'
 import { PlusCircle, RefreshCw } from 'lucide-react'
 import { useToast } from '@/hooks/use-toast'
@@ -15,25 +19,16 @@ interface RecorrentesTabProps {
 
 // ===== Recorrentes Tab =====
 export const RecorrentesTab = ({ entityTypeFilter = 'all' }: RecorrentesTabProps) => {
-    const [contas, setContas] = useState<ContaRecorrente[]>([])
+    const queryClient = useQueryClient()
+    const { data: contas = [], isError } = useRecurringAccounts(entityTypeFilter)
+    useErrorToast(isError, 'Falha ao carregar contas recorrentes.')
     const [formMode, setFormMode] = useState<{ type: 'create' } | { type: 'edit', conta: ContaRecorrente } | null>(null)
     const [renewingId, setRenewingId] = useState<number | null>(null)
     const [pendingToggle, setPendingToggle] = useState<ContaRecorrente | null>(null)
     const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null)
     const { toast } = useToast()
 
-    const loadContas = useCallback(async () => {
-        try {
-            const entityTypeParam = entityTypeFilter === 'all' ? undefined : (entityTypeFilter === 'pf' ? 'individual' : 'business')
-            setContas(await ContaRecorrenteService.getAll(entityTypeParam))
-        } catch {
-            toast({ title: 'Erro', description: 'Falha ao carregar contas recorrentes.', variant: 'destructive' })
-        }
-    }, [toast, entityTypeFilter])
-
-    useEffect(() => {
-        loadContas()
-    }, [loadContas])
+    const loadContas = () => invalidateRecurringData(queryClient)
 
     const handleCreate = async (payload: ContaRecorrenteCreate) => {
         try {
@@ -97,12 +92,12 @@ export const RecorrentesTab = ({ entityTypeFilter = 'all' }: RecorrentesTabProps
 
     return (
         <div className="space-y-6">
-            <div className="flex justify-between items-center">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                     <h2 className="text-xl font-bold">Contas Recorrentes</h2>
                     <p className="text-muted-foreground text-sm">Gerencie suas despesas mensais fixas — cada conta gera 12 parcelas</p>
                 </div>
-                <Button onClick={() => setFormMode({ type: 'create' })} className="bg-gradient-primary">
+                <Button onClick={() => setFormMode({ type: 'create' })} className="bg-gradient-primary max-sm:w-full">
                     <PlusCircle className="w-4 h-4 mr-2" />Nova Conta Recorrente
                 </Button>
             </div>

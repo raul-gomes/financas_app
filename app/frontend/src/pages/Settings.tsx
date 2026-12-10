@@ -1,4 +1,5 @@
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -11,9 +12,7 @@ import {
   Lock,
   Mail,
   Banknote,
-  Search,
   Trash2,
-  Plus,
   Check,
   X,
   Building2,
@@ -22,33 +21,41 @@ import {
   SettingsService,
   Profile,
   UserBank,
-  BrasilApiBank,
   PluggyAccount,
 } from '@/services/settingsService';
-import { BankLogo } from '@/components/ui/bank-logo';
+import { useBanks, useProfile } from '@/hooks/queries/useSettingsQueries';
+import { useErrorToast } from '@/hooks/queries/useErrorToast';
+import { queryKeys } from '@/lib/queryKeys';
+import { BankLogo, BankLogoFallback } from '@/components/ui/bank-logo';
+import { BankSearchInput } from '@/components/ui/bank-search';
 import { PageHeader } from '@/components/ui/page-header';
+import { useRole } from '@/contexts/RoleContext';
+import { supabase } from '@/lib/supabase';
+import { formatCurrency } from '@/lib/format';
+import { isPluggyEnabled } from '@/lib/features';
+import { formatSyncSummary } from '@/lib/pluggySync';
+
+const MIN_PASSWORD_LENGTH = 6;
 
 const Settings = () => {
   const { toast } = useToast();
+  const { isAdmin } = useRole();
 
   // ── Profile state ──
-  const [profile, setProfile] = useState<Profile | null>(null);
+  const queryClient = useQueryClient();
+  const { data: profile = null, isError: profileError } = useProfile();
+  const { data: banks = [], isError: banksError } = useBanks();
+  useErrorToast(profileError || banksError, 'Falha ao carregar configurações.');
+  const setProfile = (update: Profile | ((prev: Profile | null) => Profile | null)) =>
+    queryClient.setQueryData<Profile>(queryKeys.settings.profile(), (prev) =>
+      (typeof update === 'function' ? update(prev ?? null) : update) ?? undefined,
+    );
+  const setBanks = (update: (prev: UserBank[]) => UserBank[]) =>
+    queryClient.setQueryData<UserBank[]>(queryKeys.settings.banks(), (prev) => update(prev ?? []));
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [savingProfile, setSavingProfile] = useState(false);
-
-  // ── Banks state ──
-  const [banks, setBanks] = useState<UserBank[]>([]);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<BrasilApiBank[]>([]);
-  const [searching, setSearching] = useState(false);
-  const [showDropdown, setShowDropdown] = useState(false);
-  const searchRef = useRef<HTMLDivElement>(null);
-  const [addingBank, setAddingBank] = useState(false);
-  const [loadingBanks, setLoadingBanks] = useState(false);
-  const [highlightedIndex, setHighlightedIndex] = useState(-1);
-  const dropdownRef = useRef<HTMLDivElement>(null);
 
   // ── Pluggy state ──
   const [pluggyApiKey, setPluggyApiKey] = useState('');
@@ -63,52 +70,57 @@ const Settings = () => {
     const now = new Date();
     const first = new Date(now.getFullYear(), now.getMonth(), 1);
     const last = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-    const fmt = (d: Date) => d.toLocaleDateString('en-US');
+    const fmt = (d: Date) => d.toLocaleDateString('pt-BR');
     return `${fmt(first)} - ${fmt(last)}`;
   });
 
   // ── Bank logo helper ──
 
-  // ── Load initial data ──
-  const loadData = useCallback(async () => {
-    try {
-      const [profileData, banksData] = await Promise.all([
-        SettingsService.getProfile(),
-        SettingsService.listBanks(),
-      ]);
-      setProfile(profileData);
-      setName(profileData.name);
-      setEmail(profileData.email);
-      setPluggyApiKey(profileData.pluggy_api_key || '');
-      setBanks(banksData);
-    } catch (err) {
-      console.error('Erro ao carregar configurações:', err);
-      toast({ title: 'Erro', description: 'Falha ao carregar configurações.', variant: 'destructive' });
-    }
-  }, [toast]);
-
+  // ── Fill the form from the server profile (only when the server values change) ──
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    if (!profile) return;
+    setName(profile.name);
+    setEmail(profile.email);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile?.name, profile?.email]);
 
   // ── Profile handlers ──
   const handleSaveProfile = async () => {
     setSavingProfile(true);
     try {
-      const payload: Record<string, string> = {};
-      if (name !== profile?.name) payload.name = name;
-      if (email !== profile?.email) payload.email = email;
-      if (password) payload.password = password;
-
-      if (Object.keys(payload).length === 0) {
+      const nameChanged = name !== profile?.name;
+      const emailChanged = email !== profile?.email;
+      if (!nameChanged && !emailChanged && !password) {
         toast({ title: 'Nada a salvar', description: 'Nenhuma alteração detectada.' });
         return;
       }
+      if (password && password.length < MIN_PASSWORD_LENGTH) {
+        toast({
+          title: 'Senha curta',
+          description: `A senha precisa de pelo menos ${MIN_PASSWORD_LENGTH} caracteres.`,
+          variant: 'destructive',
+        });
+        return;
+      }
 
-      const updated = await SettingsService.updateProfile(payload);
-      setProfile(updated);
+      // E-mail e senha são do Supabase Auth (é com eles que se faz login).
+      if (emailChanged || password) {
+        const { error } = await supabase.auth.updateUser({
+          ...(emailChanged ? { email } : {}),
+          ...(password ? { password } : {}),
+        });
+        if (error) throw error;
+      }
+      if (nameChanged) {
+        setProfile(await SettingsService.updateProfile({ name }));
+      }
       setPassword('');
-      toast({ title: 'Sucesso', description: 'Perfil atualizado!' });
+      toast({
+        title: 'Sucesso',
+        description: emailChanged
+          ? 'Perfil atualizado. Confirme o novo e-mail pelo link enviado.'
+          : 'Perfil atualizado!',
+      });
     } catch {
       toast({ title: 'Erro', description: 'Falha ao salvar perfil.', variant: 'destructive' });
     } finally {
@@ -118,62 +130,6 @@ const Settings = () => {
 
   const hasProfileChanges =
     name !== profile?.name || email !== profile?.email || password.length > 0;
-
-  // ── Bank search ──
-  useEffect(() => {
-    if (searchQuery.length < 2) {
-      setSearchResults([]);
-      setShowDropdown(false);
-      return;
-    }
-    const timer = setTimeout(async () => {
-      setSearching(true);
-      const results = await SettingsService.searchBrasilApi(searchQuery);
-      setSearchResults(results);
-      setShowDropdown(results.length > 0);
-      setHighlightedIndex(results.length > 0 ? 0 : -1);
-      setSearching(false);
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [searchQuery]);
-
-  // Close dropdown on outside click
-  useEffect(() => {
-    const handleClick = (e: MouseEvent) => {
-      if (searchRef.current && !searchRef.current.contains(e.target as Node)) {
-        setShowDropdown(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClick);
-    return () => document.removeEventListener('mousedown', handleClick);
-  }, []);
-
-  // Scroll highlighted item into view when navigating with keyboard
-  useEffect(() => {
-    if (highlightedIndex < 0 || !dropdownRef.current) return;
-    const items = dropdownRef.current.querySelectorAll('button');
-    if (items[highlightedIndex]) {
-      items[highlightedIndex].scrollIntoView({ block: 'nearest' });
-    }
-  }, [highlightedIndex]);
-
-  const handleSelectBank = async (bank: BrasilApiBank) => {
-    setShowDropdown(false);
-    setSearchQuery('');
-    setAddingBank(true);
-    try {
-      const newBank = await SettingsService.addBank({
-        bank_code: bank.code?.toString() || bank.ispb,
-        bank_name: bank.fullName || bank.name,
-      });
-      setBanks((prev) => [...prev, newBank]);
-      toast({ title: 'Banco adicionado', description: bank.fullName || bank.name });
-    } catch {
-      toast({ title: 'Erro', description: 'Falha ao adicionar banco.', variant: 'destructive' });
-    } finally {
-      setAddingBank(false);
-    }
-  };
 
   const handleRemoveBank = async (bank: UserBank) => {
     try {
@@ -193,7 +149,8 @@ const Settings = () => {
     try {
       // Save key first, then validate
       await SettingsService.updateProfile({ pluggy_api_key: pluggyApiKey });
-      setProfile((prev) => prev ? { ...prev, pluggy_api_key: pluggyApiKey } : prev);
+      setProfile((prev) => prev ? { ...prev, has_pluggy_key: true } : prev);
+      setPluggyApiKey('');
 
       const result = await SettingsService.validatePluggyKey();
       setPluggyStatus({ ok: result.valid, message: result.message });
@@ -213,7 +170,8 @@ const Settings = () => {
   const handleSavePluggyKey = async () => {
     try {
       await SettingsService.updateProfile({ pluggy_api_key: pluggyApiKey });
-      setProfile((prev) => prev ? { ...prev, pluggy_api_key: pluggyApiKey } : prev);
+      setProfile((prev) => prev ? { ...prev, has_pluggy_key: true } : prev);
+      setPluggyApiKey('');
       toast({ title: 'Sucesso', description: 'API Key salva!' });
     } catch {
       toast({ title: 'Erro', description: 'Falha ao salvar API Key.', variant: 'destructive' });
@@ -225,8 +183,9 @@ const Settings = () => {
     setSyncResult(null);
     try {
       const result = await SettingsService.syncPluggy();
-      setSyncResult(result);
-      toast({ title: 'Sucesso', description: result.message });
+      const summary = formatSyncSummary(result);
+      setSyncResult({ ...result, message: summary });
+      toast({ title: 'Sucesso', description: summary });
     } catch {
       toast({ title: 'Erro', description: 'Falha ao sincronizar.', variant: 'destructive' });
     } finally {
@@ -238,7 +197,7 @@ const Settings = () => {
   const handleExport = (format: 'csv' | 'ofx') => {
     const parts = exportDateRange.split('-').map((s) => s.trim());
     const dataInicio = parts[0] || '01/01/2000';
-    const dataFinal = parts[1] || new Date().toLocaleDateString('en-US');
+    const dataFinal = parts[1] || new Date().toLocaleDateString('pt-BR');
 
     // Validate format
     const dateRegex = /^\d{2}\/\d{2}\/\d{4}$/;
@@ -261,18 +220,6 @@ const Settings = () => {
   };
 
   // ── Helpers ──
-  const bankInitials = (name: string) => {
-    const words = name.replace(/S\.A\.?$/i, '').trim().split(/\s+/);
-    if (words.length >= 2) return (words[0][0] + words[1][0]).toUpperCase();
-    return words[0].slice(0, 2).toUpperCase();
-  };
-
-  const bankColors = [
-    'bg-blue-500', 'bg-orange-500', 'bg-emerald-500', 'bg-purple-500',
-    'bg-pink-500', 'bg-teal-500', 'bg-red-500', 'bg-indigo-500',
-    'bg-cyan-500', 'bg-amber-500', 'bg-lime-500', 'bg-rose-500',
-  ];
-
   return (
     <div className="min-h-screen bg-gradient-subtle px-4 sm:px-6 lg:px-8 py-8 space-y-8">
       <div className="max-w-4xl mx-auto">
@@ -282,6 +229,7 @@ const Settings = () => {
           title="Configurações"
           description="Gerencie seu perfil e bancos vinculados"
           className="mb-8"
+          hideTitleOnMobile
         />
 
         {/* ── Perfil ── */}
@@ -339,7 +287,7 @@ const Settings = () => {
                 className="w-full"
               />
               <p className="text-xs text-muted-foreground">
-                Mínimo 6 caracteres. A senha é armazenada com hash (bcrypt).
+                Mínimo {MIN_PASSWORD_LENGTH} caracteres. A senha é guardada pelo Supabase (login).
               </p>
             </div>
 
@@ -361,7 +309,8 @@ const Settings = () => {
           </CardContent>
         </Card>
 
-        {/* ── Meus Bancos ── */}
+        {/* ── Meus Bancos ── (admin only) */}
+        {isAdmin && (
         <Card className="shadow-card border-none">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-lg">
@@ -370,90 +319,15 @@ const Settings = () => {
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-6">
-            {/* Search input */}
-            <div className="relative" ref={searchRef}>
+            {/* Search input (busca na Brasil API + cria via API) */}
+            <div>
               <Label className="text-sm font-medium mb-2 block">
                 Adicionar banco
               </Label>
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (!showDropdown || searchResults.length === 0) return;
-
-                    switch (e.key) {
-                      case 'ArrowDown':
-                        e.preventDefault();
-                        setHighlightedIndex((prev) =>
-                          prev < searchResults.length - 1 ? prev + 1 : prev
-                        );
-                        break;
-                      case 'ArrowUp':
-                        e.preventDefault();
-                        setHighlightedIndex((prev) => (prev > 0 ? prev - 1 : 0));
-                        break;
-                      case 'Enter': {
-                        e.preventDefault();
-                        const idx =
-                          highlightedIndex >= 0 && highlightedIndex < searchResults.length
-                            ? highlightedIndex
-                            : 0;
-                        handleSelectBank(searchResults[idx]);
-                        break;
-                      }
-                      case 'Escape':
-                        e.preventDefault();
-                        setShowDropdown(false);
-                        setSearchQuery('');
-                        break;
-                    }
-                  }}
-                  placeholder="Digite o nome do banco... (Enter para adicionar)"
-                  className="w-full pl-10 pr-4"
-                />
-                {searching && (
-                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
-                    Buscando...
-                  </span>
-                )}
-              </div>
-
-              {/* Autocomplete dropdown */}
-              {showDropdown && (
-                <div
-                  ref={dropdownRef}
-                  className="absolute z-20 mt-1 w-full bg-card border border-border rounded-lg shadow-lg overflow-hidden"
-                >
-                  {searchResults.map((bank, idx) => (
-                    <button
-                      key={bank.ispb}
-                      onClick={() => handleSelectBank(bank)}
-                      onMouseEnter={() => setHighlightedIndex(idx)}
-                      disabled={addingBank}
-                      className={`w-full flex items-center gap-3 px-4 py-3 text-left transition-colors border-b border-border last:border-b-0 disabled:opacity-50 ${
-                        idx === highlightedIndex
-                          ? 'bg-primary/10 text-primary'
-                          : 'hover:bg-muted text-foreground'
-                      }`}
-                    >
-                      <div className="w-9 h-9 rounded-lg bg-primary/10 text-primary font-bold text-xs flex items-center justify-center shrink-0">
-                        {bank.code || '--'}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="text-sm font-medium truncate">
-                          {bank.fullName || bank.name}
-                        </div>
-                        <div className="text-xs text-muted-foreground">
-                          Código: {bank.code || 'N/A'} · ISPB: {bank.ispb}
-                        </div>
-                      </div>
-                      <Plus className="h-4 w-4 text-muted-foreground shrink-0" />
-                    </button>
-                  ))}
-                </div>
-              )}
+              <BankSearchInput
+                className="relative"
+                onBankAdded={(bank) => setBanks((prev) => [...prev, bank])}
+              />
             </div>
 
             {/* Banks list */}
@@ -486,13 +360,7 @@ const Settings = () => {
                           size="lg"
                           className="rounded-xl border border-border/40 p-1 shadow-sm"
                           alt={bank.bank_name}
-                          fallback={
-                            <div
-                              className={`w-10 h-10 rounded-xl ${bankColors[idx % bankColors.length]} text-white font-bold text-sm flex items-center justify-center shrink-0 shadow-sm`}
-                            >
-                              {bankInitials(bank.bank_name)}
-                            </div>
-                          }
+                          fallback={<BankLogoFallback name={bank.bank_name} index={idx} size="lg" className="rounded-xl shadow-sm" />}
                         />
                         <div>
                           <div className="font-medium text-sm text-foreground">
@@ -503,7 +371,7 @@ const Settings = () => {
                           </div>
                         </div>
                       </div>
-                      <Button
+                      <Button aria-label="Excluir banco"
                         variant="ghost"
                         size="sm"
                         onClick={() => handleRemoveBank(bank)}
@@ -518,8 +386,10 @@ const Settings = () => {
             </div>
           </CardContent>
         </Card>
+        )}
 
-        {/* ── Meu Pluggy ── */}
+        {/* ── Meu Pluggy ── (admin only; off until the integration is finished, see lib/features) */}
+        {isAdmin && isPluggyEnabled() && (
         <Card className="shadow-card border-none mb-8">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-lg">
@@ -533,7 +403,7 @@ const Settings = () => {
           <CardContent className="space-y-6">
             <p className="text-sm text-muted-foreground">
               Conecte seus bancos via Open Finance. Crie uma conta grátis em{' '}
-              <a href="https://meu.pluggy.ai" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
+              <a href="https://meu.pluggy.ai" target="_blank" rel="noopener noreferrer" className="-my-3 inline-block py-3 text-primary hover:underline">
                 meu.pluggy.ai
               </a>
               , conecte seus bancos lá e cole sua API Key abaixo.
@@ -546,7 +416,7 @@ const Settings = () => {
                 <Input
                   value={pluggyApiKey}
                   onChange={(e) => setPluggyApiKey(e.target.value)}
-                  placeholder="Cole sua API Key aqui..."
+                  placeholder={profile?.has_pluggy_key ? 'Chave configurada — cole outra para trocar' : 'Cole sua API Key aqui...'}
                   className="flex-1 font-mono text-sm"
                   type="password"
                 />
@@ -559,7 +429,7 @@ const Settings = () => {
                 </Button>
               </div>
               {pluggyStatus && (
-                <p className={`text-xs ${pluggyStatus.ok ? 'text-green-500' : 'text-red-500'}`}>
+                <p className={`text-xs ${pluggyStatus.ok ? 'text-success' : 'text-destructive'}`}>
                   {pluggyStatus.message}
                 </p>
               )}
@@ -567,13 +437,13 @@ const Settings = () => {
 
             {/* Save API Key */}
             <div className="flex gap-2">
-              <Button onClick={handleSavePluggyKey} disabled={!pluggyApiKey || pluggyApiKey === profile?.pluggy_api_key}>
+              <Button onClick={handleSavePluggyKey} disabled={!pluggyApiKey}>
                 Salvar Chave
               </Button>
               <Button
                 variant="secondary"
                 onClick={handleSyncPluggy}
-                disabled={!profile?.pluggy_api_key || syncing}
+                disabled={!profile?.has_pluggy_key || syncing}
               >
                 {syncing ? 'Sincronizando...' : 'Sincronizar Transações'}
               </Button>
@@ -581,7 +451,7 @@ const Settings = () => {
 
             {syncResult && (
               <div className={`p-3 rounded-lg text-sm ${
-                syncResult.imported > 0 ? 'bg-green-50 text-green-700 border border-green-200' : 'bg-muted text-muted-foreground'
+                syncResult.imported > 0 ? 'bg-success/10 text-success border border-success/30' : 'bg-muted text-muted-foreground'
               }`}>
                 {syncResult.message}
               </div>
@@ -601,7 +471,7 @@ const Settings = () => {
                         <div>
                           <div className="text-sm font-medium">{acc.name}</div>
                           <div className="text-xs text-muted-foreground">
-                            Saldo: R$ {acc.balance?.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                            Saldo: {formatCurrency(acc.balance ?? 0)}
                           </div>
                         </div>
                       </div>
@@ -612,8 +482,10 @@ const Settings = () => {
             )}
           </CardContent>
         </Card>
+        )}
 
-        {/* ── Exportar Dados ── */}
+        {/* ── Exportar Dados ── (admin only) */}
+        {isAdmin && (
         <Card className="shadow-card border-none">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-lg">
@@ -655,6 +527,7 @@ const Settings = () => {
             </div>
           </CardContent>
         </Card>
+        )}
       </div>
     </div>
   );

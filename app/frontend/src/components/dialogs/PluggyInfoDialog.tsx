@@ -8,11 +8,11 @@ export function PluggyInfoDialog() {
 
   return (
     <>
-      <Button
+      <Button aria-label="Sobre a integração Pluggy"
         type="button"
         variant="ghost"
         size="icon"
-        className="h-6 w-6 rounded-full text-muted-foreground hover:text-foreground"
+        className="h-6 w-6 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
         onClick={() => setOpen(true)}
       >
         <HelpCircle className="h-4 w-4" />
@@ -53,11 +53,11 @@ export function PluggyInfoDialog() {
               </p>
               <div className="grid gap-2 pt-1">
                 <div className="flex items-start gap-2">
-                  <Upload className="h-4 w-4 text-green-500 mt-0.5 shrink-0" />
+                  <Upload className="h-4 w-4 text-success mt-0.5 shrink-0" />
                   <span><strong>Automação:</strong> Transações importadas automaticamente, sem digitar nada.</span>
                 </div>
                 <div className="flex items-start gap-2">
-                  <CreditCard className="h-4 w-4 text-blue-500 mt-0.5 shrink-0" />
+                  <CreditCard className="h-4 w-4 text-primary mt-0.5 shrink-0" />
                   <span><strong>Precisão:</strong> Cada transação já vem com data, valor e descrição reais.</span>
                 </div>
                 <div className="flex items-start gap-2">
@@ -107,7 +107,7 @@ export function PluggyInfoDialog() {
                     'No menu, vá em "API Keys" e clique em "Criar nova chave". Copie a chave gerada (uma string longa que começa com "plk_").',
                 },
                 {
-                  title: 'Cole a chave no Finanças App',
+                  title: 'Cole a chave no Placo',
                   description:
                     'Volte para esta página de Configurações, cole a chave no campo "API Key do Meu Pluggy" e clique em "Validar". Se a chave for válida, você verá uma confirmação verde.',
                 },

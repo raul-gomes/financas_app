@@ -21,12 +21,12 @@ export function SidebarPanel({ open, onClose, entityType }: SidebarPanelProps) {
         {/* Header */}
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
           <h2 className="text-sm font-semibold text-foreground">Metas e Compras</h2>
-          <Button variant="ghost" size="icon" className="h-6 w-6" onClick={onClose}>
+          <Button aria-label="Fechar painel" variant="ghost" size="icon" className="h-6 w-6" onClick={onClose}>
             <X className="h-4 w-4" />
           </Button>
         </div>
 
-        {/* Tabs — key força refetch ao abrir/fechar sidebar */}
+        {/* Tabs — os dados são cacheados e invalidados pelas mutações */}
         <div className="flex-1 overflow-y-auto px-3 py-3">
           <Tabs defaultValue="metas" className="w-full">
             <TabsList className="w-full mb-3">
@@ -34,10 +34,10 @@ export function SidebarPanel({ open, onClose, entityType }: SidebarPanelProps) {
               <TabsTrigger value="compras" className="flex-1 text-xs">Compras</TabsTrigger>
             </TabsList>
             <TabsContent value="metas" className="mt-0">
-              <MetasList sidebarOpen={open} entityType={entityType} />
+              <MetasList entityType={entityType} />
             </TabsContent>
             <TabsContent value="compras" className="mt-0">
-              <ComprasList sidebarOpen={open} entityType={entityType} />
+              <ComprasList entityType={entityType} />
             </TabsContent>
           </Tabs>
         </div>

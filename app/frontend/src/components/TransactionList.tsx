@@ -1,8 +1,8 @@
 // TransactionList.tsx
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useRef } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { formatCurrency } from '@/lib/format';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
@@ -10,38 +10,42 @@ import {
   ArrowUpRight,
   ArrowDownRight,
   Plus,
-  MoreVertical,
-  Edit,
   Trash2,
   FileText,
-  Banknote,
   Search,
 } from 'lucide-react';
 import { Transaction, MonthlyBalance } from '@/types/financial';
+import { EmptyState } from '@/components/ui/empty-state';
 import { BankLogo } from '@/components/ui/bank-logo';
 import { AnimatedNumber } from './AnimatedNumber';
 import { AddTransactionDialog } from '@/components/dialogs/AddTransactionDialog';
 import { EditTransactionDialog } from '@/components/dialogs/EditTransactionDialog';
 import { ExtratoUploadModal } from '@/components/dialogs/ExtratoUploadModal';
-import { SettingsService, UserBank } from '@/services/settingsService';
-import { useToast } from '@/hooks/use-toast';
+import { useTransactionList } from '@/hooks/useTransactionList';
+import { useRole } from '@/contexts/RoleContext';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
 
+type EntityScope = 'all' | 'pf' | 'pj';
+
+/** PF/PJ scope options of the statement header; "Ambos" shows both natures. */
+const ENTITY_OPTIONS: ReadonlyArray<{ value: EntityScope; label: string }> = [
+  { value: 'all', label: 'Ambos' },
+  { value: 'pf', label: 'PF' },
+  { value: 'pj', label: 'PJ' },
+];
+
 interface TransactionListProps {
-  transactions: Transaction[];
   monthlyBalance: MonthlyBalance;
   onAddTransaction: (transaction: Transaction) => void;
   onEditTransaction: (id: number, transaction: Partial<Transaction>) => void;
   onDeleteTransaction: (id: number) => void;
   dateRange: { from: Date; to: Date };
-  selectedEntityType: 'all' | 'pf' | 'pj';
-  onEntityTypeChange: (type: 'all' | 'pf' | 'pj') => void;
-  onReload?: () => void;
+  selectedEntityType: EntityScope;
+  onEntityTypeChange: (type: EntityScope) => void;
 }
 
 export function TransactionList({
-  transactions,
   monthlyBalance,
   onAddTransaction,
   onEditTransaction,
@@ -49,47 +53,32 @@ export function TransactionList({
   dateRange,
   selectedEntityType,
   onEntityTypeChange,
-  onReload,
 }: TransactionListProps) {
   const navigate = useNavigate();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
   const [uploadOpen, setUploadOpen] = useState(false);
-  const [banks, setBanks] = useState<UserBank[]>([]);
-  const [searchQuery, setSearchQuery] = useState('');
-  const { toast } = useToast();
+  const { isAdmin } = useRole();
 
-  // Load banks once on mount (banks change rarely)
-  useEffect(() => {
-    SettingsService.listBanks().then(setBanks).catch(() => {});
-  }, []);
-
-  const getBankName = (bankCode: string | null): string | null => {
-    if (!bankCode) return null;
-    const bank = banks.find(b => b.bank_code === bankCode);
-    return bank?.bank_name || null;
-  };
-
-  // Filtro memoizado — só recalcula quando transações, busca ou bancos mudam
-  const filteredTransactions = useMemo(() => {
-    if (!searchQuery.trim()) return transactions;
-    const q = searchQuery.toLowerCase();
-    return transactions.filter(t => (
-      t.description.toLowerCase().includes(q) ||
-      t.category_name.toLowerCase().includes(q) ||
-      t.subcategory_name.toLowerCase().includes(q) ||
-      t.payment_method.toLowerCase().includes(q) ||
-      t.amount.toString().includes(q) ||
-      (t.bank_code || '').toLowerCase().includes(q) ||
-      (getBankName(t.bank_code) || '').toLowerCase().includes(q)
-    ));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [transactions, searchQuery, banks]);
+  // Server-paged list (period + PF/PJ + text search) and bank names, shared with the mobile view
+  const {
+    searchQuery,
+    setSearchQuery,
+    transactions,
+    total,
+    isPending,
+    isError,
+    refetch,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+    getBankName,
+  } = useTransactionList(dateRange, selectedEntityType);
 
   // Virtualização: apenas linhas visíveis (+ overscan) são montadas no DOM
   const listRef = useRef<HTMLDivElement>(null);
   const rowVirtualizer = useVirtualizer({
-    count: filteredTransactions.length,
+    count: transactions.length,
     getScrollElement: () => listRef.current,
     estimateSize: () => 96,
     overscan: 6,
@@ -115,7 +104,7 @@ export function TransactionList({
             <div className="flex items-center gap-3">
               <ArrowUpRight className="h-5 w-5 text-success" />
               <div>
-                <p className="text-sm text-muted-foreground">Income</p>
+                <p className="text-sm text-muted-foreground">Entradas</p>
                 <p className="text-lg font-semibold text-success">
                   <AnimatedNumber value={monthlyBalance.income} withDelay={100} />
                 </p>
@@ -126,7 +115,7 @@ export function TransactionList({
             <div className="flex items-center gap-3">
               <ArrowDownRight className="h-5 w-5 text-destructive" />
               <div>
-                <p className="text-sm text-muted-foreground">Expenses</p>
+                <p className="text-sm text-muted-foreground">Saídas</p>
                 <p className="text-lg font-semibold text-destructive">
                   <AnimatedNumber value={monthlyBalance.expenses} withDelay={250} />
                 </p>
@@ -148,29 +137,23 @@ export function TransactionList({
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold text-foreground">Extrato Financeiro</h2>
         <div className="flex items-center gap-2">
-          <div className="flex items-center bg-muted rounded-lg p-1">
-            <button
-              onClick={() => onEntityTypeChange('pf')}
-              className={cn(
-                'px-3 py-1 text-xs font-medium rounded-md transition-colors',
-                selectedEntityType === 'pf' ?
-                  'bg-card text-foreground shadow-sm' :
-                  'text-muted-foreground hover:text-foreground'
-              )}
-            >
-              PF
-            </button>
-            <button
-              onClick={() => onEntityTypeChange('pj')}
-              className={cn(
-                'px-3 py-1 text-xs font-medium rounded-md transition-colors',
-                selectedEntityType === 'pj' ?
-                  'bg-card text-foreground shadow-sm' :
-                  'text-muted-foreground hover:text-foreground'
-              )}
-            >
-              PJ
-            </button>
+          <div className="flex items-center bg-muted rounded-lg p-1" role="group" aria-label="Tipo de conta">
+            {ENTITY_OPTIONS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={selectedEntityType === option.value}
+                onClick={() => onEntityTypeChange(option.value)}
+                className={cn(
+                  'px-3 py-1 text-xs font-medium rounded-md transition-colors',
+                  selectedEntityType === option.value
+                    ? 'bg-card text-foreground shadow-sm'
+                    : 'text-muted-foreground hover:text-foreground'
+                )}
+              >
+                {option.label}
+              </button>
+            ))}
           </div>
           <AddTransactionDialog
             isOpen={isDialogOpen}
@@ -185,14 +168,16 @@ export function TransactionList({
             <Plus className="h-4 w-4 mr-1" />
             Nova
           </Button>
-          <Button
-            onClick={() => setUploadOpen(true)}
-            variant="outline"
-            size="sm"
-          >
-            <FileText className="h-4 w-4 mr-1" />
-            Extrato
-          </Button>
+          {isAdmin && (
+            <Button
+              onClick={() => setUploadOpen(true)}
+              variant="outline"
+              size="sm"
+            >
+              <FileText className="h-4 w-4 mr-1" />
+              Extrato
+            </Button>
+          )}
         </div>
       </div>
 
@@ -207,11 +192,23 @@ export function TransactionList({
         />
       </div>
 
+      {isPending && (
+        <p role="status" className="mt-3 text-sm text-muted-foreground">Carregando transações...</p>
+      )}
+      {isError && (
+        <EmptyState title="Erro ao carregar as transações" description="Não foi possível buscar o extrato.">
+          <Button variant="outline" size="sm" onClick={() => refetch()}>Tentar novamente</Button>
+        </EmptyState>
+      )}
+      {!isPending && !isError && transactions.length === 0 && (
+        <EmptyState title="Nenhuma transação encontrada" />
+      )}
+
       {/* Lista de Transações (virtualizada) */}
       <div ref={listRef} className="flex-1 min-h-0 overflow-y-auto mt-3">
         <div style={{ height: rowVirtualizer.getTotalSize(), position: 'relative', width: '100%' }}>
           {rowVirtualizer.getVirtualItems().map((virtualRow) => {
-            const t = filteredTransactions[virtualRow.index];
+            const t = transactions[virtualRow.index];
             const bankName = getBankName(t.bank_code);
             return (
               <div
@@ -224,14 +221,14 @@ export function TransactionList({
               >
                 <div
                   className={`bg-card border border-border rounded-lg p-4 cursor-pointer hover:bg-muted transition-colors ${
-                    t.recurring_account_id ? 'bg-blue-50/60 border-blue-200 hover:bg-blue-50' : ''
+                    t.recurring_account_id ? 'bg-primary/5 border-primary/30 hover:bg-primary/10' : ''
                   }`}
                 >
                   {/* Top row: icon + description + value + delete */}
                   <div className="flex items-start gap-3">
                     <div className={cn(
                       "p-2 rounded-lg shrink-0",
-                      t.recurring_account_id ? 'bg-blue-100 text-blue-600' :
+                      t.recurring_account_id ? 'bg-primary/15 text-primary' :
                       t.type === 'income' ? 'bg-success/10 text-success' : 
                       t.type === 'investment' ? 'bg-warning/10 text-warning' : 
                       'bg-destructive/10 text-destructive'
@@ -247,7 +244,7 @@ export function TransactionList({
                         <p className="font-medium text-foreground truncate">{t.description}</p>
                         <div className="flex items-center gap-2 shrink-0">
                           <p className={cn("font-semibold text-lg", 
-                            t.recurring_account_id ? 'text-blue-600' :
+                            t.recurring_account_id ? 'text-primary' :
                             t.type === 'income' ? 'text-success' : 
                             t.type === 'investment' ? 'text-warning' : 
                             'text-destructive')}>
@@ -271,7 +268,7 @@ export function TransactionList({
                       {/* Bottom row: badges */}
                       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground mt-1">
                         {t.recurring_account_id ? (
-                          <span className="px-2 py-0.5 rounded text-xs font-medium bg-blue-100 text-blue-700">
+                          <span className="px-2 py-0.5 rounded text-xs font-medium bg-primary/15 text-primary">
                             Recorrente
                           </span>
                         ) : (
@@ -290,10 +287,10 @@ export function TransactionList({
                           </span>
                         )}
                         {!t.recurring_account_id && (
-                          <span className="text-slate-400 truncate">• {t.category_name}</span>
+                          <span className="text-muted-foreground truncate">• {t.category_name}</span>
                         )}
                         {t.recurring_account_id && (
-                          <span className="text-blue-400 truncate">• {t.category_name}</span>
+                          <span className="text-primary/80 truncate">• {t.category_name}</span>
                         )}
                       </div>
                     </div>
@@ -305,6 +302,22 @@ export function TransactionList({
           })}
         </div>
       </div>
+
+      {transactions.length > 0 && (
+        <div className="flex items-center justify-center gap-3 pt-2 text-xs text-muted-foreground">
+          <span>Mostrando {transactions.length} de {total}</span>
+          {hasNextPage && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => fetchNextPage()}
+              disabled={isFetchingNextPage}
+            >
+              {isFetchingNextPage ? 'Carregando...' : 'Carregar mais'}
+            </Button>
+          )}
+        </div>
+      )}
 
       {/* Modais */}
       {editingTransaction && (
@@ -321,14 +334,16 @@ export function TransactionList({
         />
       )}
 
-      <ExtratoUploadModal
-        open={uploadOpen}
-        onOpenChange={setUploadOpen}
-        onUploadComplete={(sessions) => {
-          setUploadOpen(false)
-          navigate('/extrato-bancario', { state: { sessions } })
-        }}
-      />
+      {isAdmin && (
+        <ExtratoUploadModal
+          open={uploadOpen}
+          onOpenChange={setUploadOpen}
+          onUploadComplete={(sessions) => {
+            setUploadOpen(false)
+            navigate('/extrato-bancario', { state: { sessions } })
+          }}
+        />
+      )}
     </div>
   );
 }

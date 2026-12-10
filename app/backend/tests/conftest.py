@@ -1,14 +1,28 @@
 import asyncio
+import os
+from datetime import UTC, datetime
+
 import pytest
 import pytest_asyncio
-from contextlib import asynccontextmanager
+from cryptography.fernet import Fernet
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 
-from app.main import app
-from app.db.base import Base
+# TEST-ONLY throwaway key (generated per test run, never a real secret). It is set before the
+# app is imported because the app refuses to start without PLUGGY_KEY_ENCRYPTION_KEYS, and it
+# deliberately overrides any real key present in the developer's environment.
+TEST_ONLY_ENCRYPTION_KEY = Fernet.generate_key().decode()
+os.environ["PLUGGY_KEY_ENCRYPTION_KEYS"] = TEST_ONLY_ENCRYPTION_KEY
+# The suite keeps exercising the (disabled in production) Pluggy code paths.
+os.environ["PLUGGY_ENABLED"] = "true"
+
 from app.core.database import get_session
+from app.core.security import get_current_user
+from app.core.unit_of_work import UnitOfWork
+from app.db.base import Base
+from app.db.models.user import UserORM
+from app.main import app
 
 TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
 
@@ -19,9 +33,7 @@ engine = create_async_engine(
     echo=False,
 )
 
-TestSessionLocal = async_sessionmaker(
-    bind=engine, class_=AsyncSession, expire_on_commit=False
-)
+TestSessionLocal = async_sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
 
 
 @pytest_asyncio.fixture(autouse=True)
@@ -41,8 +53,79 @@ def event_loop():
 
 
 @pytest_asyncio.fixture
+async def async_session():
+    async with TestSessionLocal() as session:
+        yield session
+
+
+@pytest_asyncio.fixture
+async def make_uow(async_session):
+    """Factory ``await make_uow(user_id, role="admin")`` -> ``(UnitOfWork, UserORM)``.
+
+    Creates the user when missing; the unit of work wraps the shared test session, so a
+    service test decides when to ``commit()``/``rollback()`` like the request dependency does.
+    """
+
+    async def build(user_id: int, role: str = "admin") -> tuple[UnitOfWork, UserORM]:
+        if await async_session.get(UserORM, user_id) is None:
+            async_session.add(
+                UserORM(id=user_id, name="U", email=f"u{user_id}@example.com", role=role)
+            )
+            await async_session.commit()
+        return UnitOfWork(async_session), await async_session.get(UserORM, user_id)
+
+    return build
+
+
+@pytest_asyncio.fixture
 async def client():
     async with TestSessionLocal() as session:
+
+        async def override_get_session():
+            yield session
+
+        app.dependency_overrides[get_session] = override_get_session
+
+        # Usuário de teste para os testes legados (single-user global).
+        # A Etapa 4 (proteger rotas) adiciona Depends(get_current_user) em
+        # todas as rotas; este override injeta um usuário fake para que os
+        # testes existentes continuem exercendo a lógica de negócio.
+        # Testes específicos de auth (401 sem token) usam um client sem override.
+        now = datetime.now(UTC)
+        fake_user = UserORM(
+            id=1,
+            name="Teste",
+            email="teste@teste.com",
+            role="admin",
+            created_at=now,
+            updated_at=now,
+        )
+        session.add(fake_user)
+        await session.commit()  # durable: a request rollback must not undo the seed users
+
+        async def override_get_current_user() -> UserORM:
+            # Re-read: a request rollback expires the instance of the shared test session.
+            return await session.get(UserORM, 1)
+
+        app.dependency_overrides[get_current_user] = override_get_current_user
+
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as c:
+            yield c
+
+        app.dependency_overrides.clear()
+
+
+@pytest_asyncio.fixture
+async def client_no_auth():
+    """Cliente SEM override de auth: sem token até o Depends → 401.
+
+    A Etapa 4 protege todas as rotas com Depends(get_current_user). Este
+    client é usado nos testes que verificam que endpoints retornam 401 sem
+    credenciais válidas.
+    """
+    async with TestSessionLocal() as session:
+
         async def override_get_session():
             yield session
 
@@ -50,6 +133,114 @@ async def client():
 
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="http://test") as c:
+            yield c
+
+        app.dependency_overrides.clear()
+
+
+@pytest_asyncio.fixture
+async def client_user2():
+    """Cliente autenticado como um SEGUNDO usuário (id=2).
+
+    NOTA: como `app.dependency_overrides[get_current_user]` é global, não use
+    `client` e `client_user2` simultaneamente no mesmo teste — o override do
+    último fixture a ser configurado vence para todas as requisições. Para
+    testes que precisam alternar entre usuários, use `clients_ctrl`.
+    """
+    async with TestSessionLocal() as session:
+
+        async def override_get_session():
+            yield session
+
+        app.dependency_overrides[get_session] = override_get_session
+
+        now = datetime.now(UTC)
+        fake_user2 = UserORM(
+            id=2,
+            name="Teste2",
+            email="teste2@teste.com",
+            role="user",
+            created_at=now,
+            updated_at=now,
+        )
+        session.add(fake_user2)
+        await session.commit()  # durable: a request rollback must not undo the seed users
+
+        async def override_get_current_user() -> UserORM:
+            return await session.get(UserORM, 2)
+
+        app.dependency_overrides[get_current_user] = override_get_current_user
+
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as c:
+            yield c
+
+        app.dependency_overrides.clear()
+
+
+@pytest_asyncio.fixture
+async def clients_ctrl():
+    """Cliente HTTP com controle de troca de usuário autenticado.
+
+    Cria no mesmo banco:
+      - user 1 (role='admin')
+      - user 2 (role='admin')  — para provar isolamento de dados entre admins
+      - user 3 (role='user')   — para provar os guards (403) das rotas de admin
+
+    Expõe `switch(user_id)` para alternar o `get_current_user`. Ideal para
+    testar isolamento de dados por usuário via HTTP sem conflito de overrides globais.
+    """
+    async with TestSessionLocal() as session:
+
+        async def override_get_session():
+            yield session
+
+        app.dependency_overrides[get_session] = override_get_session
+
+        now = datetime.now(UTC)
+        users = {
+            1: UserORM(
+                id=1,
+                name="Admin1",
+                email="admin1@teste.com",
+                role="admin",
+                created_at=now,
+                updated_at=now,
+            ),
+            2: UserORM(
+                id=2,
+                name="Admin2",
+                email="admin2@teste.com",
+                role="admin",
+                created_at=now,
+                updated_at=now,
+            ),
+            3: UserORM(
+                id=3,
+                name="Comum3",
+                email="comum3@teste.com",
+                role="user",
+                created_at=now,
+                updated_at=now,
+            ),
+        }
+        for u in users.values():
+            session.add(u)
+        await session.commit()  # durable: a request rollback must not undo the seed users
+
+        current_id = {"value": 1}
+
+        async def override_get_current_user() -> UserORM:
+            return await session.get(UserORM, current_id["value"])
+
+        app.dependency_overrides[get_current_user] = override_get_current_user
+
+        def switch(user_id: int):
+            current_id["value"] = user_id
+
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as c:
+            c.switch = switch  # type: ignore[attr-defined]
             yield c
 
         app.dependency_overrides.clear()

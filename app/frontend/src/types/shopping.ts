@@ -1,12 +1,7 @@
-export interface ShoppingItem {
-  id: number;
-  name: string;
-  reference_month: string;
-  checked: boolean;
-  completed_at: string | null;
-  created_at?: string;
-  entity_type: string;
-}
+import type { z } from 'zod';
+import type { shoppingItemSchema } from '@/schemas/shopping';
+
+export type ShoppingItem = z.infer<typeof shoppingItemSchema>;
 
 export interface ShoppingItemCreate {
   name: string;

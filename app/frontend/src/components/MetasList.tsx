@@ -1,49 +1,28 @@
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { invalidateDomain, useGoalsProgress } from '@/hooks/queries/useLimitsQueries';
 import { MetasService } from '@/services/goalsService';
-import type { MetaProgresso } from '@/types/goals';
 import { TrendingUp, Target, Plus, Minus, CheckCircle2, RotateCcw } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useToast } from '@/hooks/use-toast';
+import { formatCurrency, formatDate } from '@/lib/format';
 
 interface MetasListProps {
-  sidebarOpen?: boolean;
   entityType?: string;
 }
 
-export function MetasList({ sidebarOpen, entityType }: MetasListProps) {
+export function MetasList({ entityType }: MetasListProps) {
   const { toast } = useToast();
-  const [metas, setMetas] = useState<MetaProgresso[]>([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const { data: metas = [], isPending: loading } = useGoalsProgress(entityType);
   const [showCreate, setShowCreate] = useState(false);
   const [formNome, setFormNome] = useState('');
   const [formValor, setFormValor] = useState('');
   const [creating, setCreating] = useState(false);
-  const lastOpenRef = useRef(false);
 
-  const fetchMetas = useCallback(() => {
-    setLoading(true);
-    const now = new Date();
-    const entityTypeParam = !entityType || entityType === 'all' ? undefined : (entityType === 'pf' ? 'individual' : 'business');
-    MetasService.progresso(now.getFullYear(), now.getMonth() + 1, undefined, entityTypeParam)
-      .then(setMetas)
-      .catch(() => setMetas([]))
-      .finally(() => setLoading(false));
-  }, [entityType]);
-
-  // Fetch on mount and when sidebar opens
-  useEffect(() => {
-    fetchMetas();
-  }, [fetchMetas]);
-
-  // Refetch when sidebar transitions from closed to open
-  useEffect(() => {
-    if (sidebarOpen && !lastOpenRef.current) {
-      fetchMetas();
-    }
-    lastOpenRef.current = !!sidebarOpen;
-  }, [sidebarOpen, fetchMetas]);
+  const fetchMetas = () => invalidateDomain(queryClient, 'goals');
 
   const handleCreate = async () => {
     if (!formNome.trim() || !formValor) return;
@@ -53,13 +32,13 @@ export function MetasList({ sidebarOpen, entityType }: MetasListProps) {
         subcategory_name: formNome.trim(),
         target_amount: parseFloat(formValor),
       });
-      toast({ title: 'Success', description: 'Meta criada!' });
+      toast({ title: 'Sucesso', description: 'Meta criada!' });
       setFormNome('');
       setFormValor('');
       setShowCreate(false);
       fetchMetas();
     } catch {
-      toast({ title: 'Error', description: 'Failed to create goal.', variant: 'destructive' });
+      toast({ title: 'Erro', description: 'Falha ao criar meta.', variant: 'destructive' });
     } finally {
       setCreating(false);
     }
@@ -167,13 +146,13 @@ export function MetasList({ sidebarOpen, entityType }: MetasListProps) {
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="h-6 px-1.5 text-xs text-muted-foreground hover:text-green-600"
+                        className="h-6 px-1.5 text-xs text-muted-foreground hover:text-success"
                         onClick={async () => {
                           try {
                             await MetasService.concluir(meta.subcategory_id);
                             fetchMetas();
                           } catch {
-                            toast({ title: 'Error', description: 'Falha ao concluir meta.', variant: 'destructive' });
+                            toast({ title: 'Erro', description: 'Falha ao concluir meta.', variant: 'destructive' });
                           }
                         }}
                       >
@@ -185,17 +164,17 @@ export function MetasList({ sidebarOpen, entityType }: MetasListProps) {
                       <div
                         className={`h-full rounded-full transition-all ${
                           meta.progress >= 100
-                            ? 'bg-green-500'
+                            ? 'bg-success'
                             : meta.progress >= 50
-                              ? 'bg-emerald-400'
-                              : 'bg-amber-400'
+                              ? 'bg-success/80'
+                              : 'bg-warning/80'
                         }`}
                         style={{ width: `${Math.min(meta.progress, 100)}%` }}
                       />
                     </div>
                     <div className="mt-1 flex justify-between text-xs text-muted-foreground">
-                      <span>R$ {meta.current_amount.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
-                      <span>R$ {meta.target_amount.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
+                      <span>{formatCurrency(meta.current_amount)}</span>
+                      <span>{formatCurrency(meta.target_amount)}</span>
                     </div>
                   </div>
                 ))}
@@ -213,20 +192,20 @@ export function MetasList({ sidebarOpen, entityType }: MetasListProps) {
                 {metas.filter(m => m.completed).map((meta) => (
                   <div
                     key={meta.subcategory_id}
-                    className="rounded-lg border border-green-200/50 bg-green-50/30 p-3"
+                    className="rounded-lg border border-success/30 bg-success/5 p-3"
                   >
                     <div className="mb-1 flex items-center justify-between">
-                      <span className="text-sm font-medium text-green-700">{meta.subcategory_name}</span>
+                      <span className="text-sm font-medium text-success">{meta.subcategory_name}</span>
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="h-6 px-1.5 text-xs text-muted-foreground hover:text-amber-600"
+                        className="h-6 px-1.5 text-xs text-muted-foreground hover:text-warning"
                         onClick={async () => {
                           try {
                             await MetasService.reativar(meta.subcategory_id);
                             fetchMetas();
                           } catch {
-                            toast({ title: 'Error', description: 'Falha ao reativar meta.', variant: 'destructive' });
+                            toast({ title: 'Erro', description: 'Falha ao reativar meta.', variant: 'destructive' });
                           }
                         }}
                       >
@@ -235,15 +214,15 @@ export function MetasList({ sidebarOpen, entityType }: MetasListProps) {
                       </Button>
                     </div>
                     <div className="relative h-2 w-full overflow-hidden rounded-full bg-secondary">
-                      <div className="h-full w-full rounded-full bg-green-500" />
+                      <div className="h-full w-full rounded-full bg-success" />
                     </div>
                     <div className="mt-1 flex justify-between text-xs text-muted-foreground">
-                      <span className="text-green-600">Completa</span>
-                      <span>R$ {meta.target_amount.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
+                      <span className="text-success">Completa</span>
+                      <span>{formatCurrency(meta.target_amount)}</span>
                     </div>
                     {meta.completed_at && (
                       <p className="mt-1 text-[10px] text-muted-foreground">
-                        Concluída em {new Date(meta.completed_at + 'T12:00:00').toLocaleDateString('en-US')}
+                        Concluída em {formatDate(meta.completed_at)}
                       </p>
                     )}
                   </div>

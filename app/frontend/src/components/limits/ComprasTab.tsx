@@ -1,4 +1,7 @@
-import { useEffect, useState, useCallback } from 'react'
+import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { useErrorToast } from '@/hooks/queries/useErrorToast'
+import { currentReferenceMonth, invalidateDomain, useShoppingItems } from '@/hooks/queries/useLimitsQueries'
 import {
     Card,
     CardHeader,
@@ -13,6 +16,7 @@ import { useToast } from '@/hooks/use-toast'
 import { ShoppingService } from '@/services/shoppingService'
 import type { ShoppingItem } from '@/types/shopping'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { formatDate } from '@/lib/format';
 
 interface ComprasTabProps {
     entityTypeFilter?: 'pf' | 'pj' | 'all'
@@ -20,8 +24,9 @@ interface ComprasTabProps {
 
 // ===== Compras Tab =====
 export const ComprasTab = ({ entityTypeFilter = 'all' }: ComprasTabProps) => {
-    const [items, setItems] = useState<ShoppingItem[]>([])
-    const [loading, setLoading] = useState(false)
+    const queryClient = useQueryClient()
+    const { data: items = [], isPending: loading, isError } = useShoppingItems(entityTypeFilter)
+    useErrorToast(isError, 'Falha ao carregar compras.')
     const [newNome, setNewNome] = useState('')
     const [editingItem, setEditingItem] = useState<ShoppingItem | null>(null)
     const [editNome, setEditNome] = useState('')
@@ -29,23 +34,9 @@ export const ComprasTab = ({ entityTypeFilter = 'all' }: ComprasTabProps) => {
     const [searchConcluidas, setSearchConcluidas] = useState('')
     const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null)
     const { toast } = useToast()
-    const mesRef = new Date(new Date().getFullYear(), new Date().getMonth(), 1)
-    const mesRefStr = mesRef.toISOString().slice(0, 10)
+    const mesRefStr = currentReferenceMonth()
 
-    const loadItems = useCallback(async () => {
-        setLoading(true)
-        try {
-            const entityTypeParam = entityTypeFilter === 'all' ? undefined : (entityTypeFilter === 'pf' ? 'individual' : 'business')
-            const data = await ShoppingService.listByMonth(mesRefStr, entityTypeParam)
-            setItems(data)
-        } catch {
-            toast({ title: 'Erro', description: 'Falha ao carregar compras.', variant: 'destructive' })
-        } finally {
-            setLoading(false)
-        }
-    }, [toast, mesRefStr, entityTypeFilter])
-
-    useEffect(() => { loadItems() }, [loadItems])
+    const loadItems = () => invalidateDomain(queryClient, 'shopping')
 
     const handleCreate = async () => {
         if (!newNome.trim()) return
@@ -113,7 +104,7 @@ export const ComprasTab = ({ entityTypeFilter = 'all' }: ComprasTabProps) => {
                     </CardTitle>
                 </CardHeader>
                 <CardContent>
-                    <div className="flex items-end gap-4">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:gap-4">
                         <div className="flex-1 space-y-2">
                             <Label>Nome do Item</Label>
                             <Input
@@ -123,7 +114,7 @@ export const ComprasTab = ({ entityTypeFilter = 'all' }: ComprasTabProps) => {
                                 onKeyDown={e => e.key === 'Enter' && handleCreate()}
                             />
                         </div>
-                        <Button onClick={handleCreate} disabled={!newNome.trim()}>
+                        <Button onClick={handleCreate} disabled={!newNome.trim()} className="max-sm:w-full">
                             <PlusCircle className="h-4 w-4 mr-2" />Adicionar
                         </Button>
                     </div>
@@ -163,7 +154,7 @@ export const ComprasTab = ({ entityTypeFilter = 'all' }: ComprasTabProps) => {
                             {pendentesFiltrados.map(item => (
                                 <div key={item.id} className="border rounded-lg p-3 flex items-center justify-between">
                                     {editingItem?.id === item.id ? (
-                                        <div className="flex items-end gap-2 w-full">
+                                        <div className="flex flex-wrap items-end gap-2 w-full">
                                             <div className="flex-1 space-y-1">
                                                 <Label className="text-xs">Nome</Label>
                                                 <Input value={editNome} onChange={e => setEditNome(e.target.value)} placeholder="Nome" />
@@ -175,20 +166,20 @@ export const ComprasTab = ({ entityTypeFilter = 'all' }: ComprasTabProps) => {
                                         </div>
                                     ) : (
                                         <>
-                                            <div className="flex items-center gap-3">
+                                            <label className="flex max-md:min-h-[44px] min-w-0 flex-1 cursor-pointer items-center gap-3">
                                                 <input
                                                     type="checkbox"
                                                     checked={item.checked}
                                                     onChange={() => handleToggle(item)}
-                                                    className="h-4 w-4 rounded border-gray-300"
+                                                    className="h-4 w-4 shrink-0 rounded border-input"
                                                 />
-                                                <span className="font-medium">{item.name}</span>
-                                            </div>
+                                                <span className="min-w-0 break-words font-medium">{item.name}</span>
+                                            </label>
                                             <div className="flex gap-1">
-                                                <Button variant="ghost" size="sm" onClick={() => { setEditingItem(item); setEditNome(item.name) }}>
+                                                <Button aria-label="Editar item" variant="ghost" size="sm" onClick={() => { setEditingItem(item); setEditNome(item.name) }}>
                                                     <Pencil className="h-3.5 w-3.5" />
                                                 </Button>
-                                                <Button variant="ghost" size="sm" onClick={() => handleDelete(item.id)}>
+                                                <Button aria-label="Excluir item" variant="ghost" size="sm" onClick={() => handleDelete(item.id)}>
                                                     <Trash2 className="h-3.5 w-3.5 text-destructive" />
                                                 </Button>
                                             </div>
@@ -206,7 +197,7 @@ export const ComprasTab = ({ entityTypeFilter = 'all' }: ComprasTabProps) => {
                 <Card>
                     <CardHeader>
                         <CardTitle className="text-lg flex items-center gap-2">
-                            <CheckCircle2 className="h-5 w-5 text-green-500" />
+                            <CheckCircle2 className="h-5 w-5 text-success" />
                             Concluídos ({concluidos.length})
                         </CardTitle>
                     </CardHeader>
@@ -225,24 +216,24 @@ export const ComprasTab = ({ entityTypeFilter = 'all' }: ComprasTabProps) => {
                                 <p className="text-muted-foreground text-center py-4 text-sm">Nenhum item encontrado.</p>
                             ) : (
                                 concluidosFiltrados.map(item => (
-                                    <div key={item.id} className="border border-green-200 rounded-lg p-3 bg-green-50/30 flex items-center justify-between">
-                                        <div className="flex items-center gap-3">
+                                    <div key={item.id} className="border border-success/30 rounded-lg p-3 bg-success/5 flex items-center justify-between">
+                                        <label className="flex max-md:min-h-[44px] min-w-0 flex-1 cursor-pointer items-center gap-3">
                                             <input
                                                 type="checkbox"
                                                 checked={item.checked}
                                                 onChange={() => handleToggle(item)}
-                                                className="h-4 w-4 rounded border-gray-300"
+                                                className="h-4 w-4 shrink-0 rounded border-input"
                                             />
-                                            <div>
-                                                <span className="font-medium text-green-700 line-through">{item.name}</span>
+                                            <div className="min-w-0">
+                                                <span className="font-medium text-success line-through">{item.name}</span>
                                                 {item.completed_at && (
                                                     <p className="text-xs text-muted-foreground">
-                                                        Concluído em {new Date(item.completed_at + 'T12:00:00').toLocaleDateString('en-US')}
+                                                        Concluído em {formatDate(item.completed_at)}
                                                     </p>
                                                 )}
                                             </div>
-                                        </div>
-                                        <Button variant="ghost" size="sm" onClick={() => handleDelete(item.id)}>
+                                        </label>
+                                        <Button aria-label="Excluir item" variant="ghost" size="sm" onClick={() => handleDelete(item.id)}>
                                             <Trash2 className="h-3.5 w-3.5 text-destructive" />
                                         </Button>
                                     </div>

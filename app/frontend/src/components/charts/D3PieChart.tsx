@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef } from 'react';
-import { formatCurrency } from '@/lib/format';
-import * as d3 from 'd3';
+import { formatCurrency, escapeHtml, formatPercent } from '@/lib/format';
+import * as d3 from '@/lib/d3';
 
 interface PieChartData {
   category: string;
@@ -61,7 +61,7 @@ function D3PieChartBase({ data, width = 400, height = 300 }: D3PieChartProps) {
       .style('border-radius', '8px')
       .style('padding', '8px')
       .style('font-size', '12px')
-      .style('box-shadow', '0 4px 6px -1px rgb(0 0 0 / 0.1)')
+      .style('box-shadow', 'var(--shadow-elegant)')
       .style('z-index', '1000')
       .style('pointer-events', 'none');
 
@@ -73,12 +73,12 @@ function D3PieChartBase({ data, width = 400, height = 300 }: D3PieChartProps) {
 
     const paths = arcs.append('path')
       .attr('fill', d => d.data.color)
-      .attr('stroke', 'white')
+      .attr('stroke', 'hsl(var(--card))')
       .attr('stroke-width', 2)
       .style('opacity', 0.8)
       .style('cursor', 'pointer')
       // Initial state: radius 0
-      .attr('d', d3.arc<d3.PieArcDatum<PieChartData>>().innerRadius(0).outerRadius(0) as any);
+      .attr('d', d3.arc<d3.PieArcDatum<PieChartData>>().innerRadius(0).outerRadius(0));
 
     // Animate arcs growing out
     paths.transition()
@@ -88,14 +88,15 @@ function D3PieChartBase({ data, width = 400, height = 300 }: D3PieChartProps) {
       .attrTween('d', function(d) {
         const interpolate = d3.interpolate(0, radius);
         return function(t) {
+          // d3.arc only returns null when given a canvas context, which is not used here.
           return d3.arc<d3.PieArcDatum<PieChartData>>()
             .innerRadius(0)
-            .outerRadius(interpolate(t))(d);
+            .outerRadius(interpolate(t))(d) ?? '';
         };
       });
 
     // Event handlers (on paths selection, not transition)
-    paths.on('mouseover', function(event, d: any) {
+    paths.on('mouseover', function(event, d) {
         d3.select(this)
           .transition()
           .duration(200)
@@ -105,7 +106,7 @@ function D3PieChartBase({ data, width = 400, height = 300 }: D3PieChartProps) {
         const totalSpent = d.data.value;
         const limit = d.data.limit || 0;
         const diff = limit - totalSpent;
-        const percentage = ((totalSpent / d3.sum(data, d => d.value)) * 100).toFixed(1);
+        const percentage = formatPercent((totalSpent / d3.sum(data, d => d.value)) * 100, 1);
 
         let statusHtml = '';
         if (limit > 0) {
@@ -120,8 +121,8 @@ function D3PieChartBase({ data, width = 400, height = 300 }: D3PieChartProps) {
           .style('visibility', 'visible')
           .html(`
             <div class="space-y-1">
-              <div class="font-bold border-b pb-1 mb-1">${d.data.category}</div>
-              <div>Gasto: ${formatCurrency(totalSpent)} (${percentage}%)</div>
+              <div class="font-bold border-b pb-1 mb-1">${escapeHtml(d.data.category)}</div>
+              <div>Gasto: ${formatCurrency(totalSpent)} (${escapeHtml(percentage)})</div>
               ${limit > 0 ? `<div class="text-muted-foreground">Limite: ${formatCurrency(limit)}</div>` : ''}
               ${statusHtml}
             </div>
@@ -146,11 +147,11 @@ function D3PieChartBase({ data, width = 400, height = 300 }: D3PieChartProps) {
       .attr('text-anchor', 'middle')
       .attr('font-size', '12px')
       .attr('font-weight', 'bold')
-      .attr('fill', 'white') // Texto branco sobre as cores
+      .attr('fill', 'hsl(var(--primary-foreground))') // Light text over the slice colors
       .style('pointer-events', 'none')
       .text(d => {
-        const percentage = ((d.data.value / d3.sum(data, d => d.value)) * 100).toFixed(1);
-        return parseFloat(percentage) > 5 ? `${percentage}%` : '';
+        const share = (d.data.value / d3.sum(data, d => d.value)) * 100;
+        return share > 5 ? formatPercent(share, 1) : '';
       });
 
     // Cleanup function

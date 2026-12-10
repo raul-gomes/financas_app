@@ -17,6 +17,14 @@ const formatDisplay = (canonical: string): string => {
   return num.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
 
+/** Formata o rascunho enquanto o usuário digita: só separador de milhar, sem arredondar decimais. */
+const formatDraft = (canonical: string): string => {
+  if (!canonical) return ""
+  const [intPart, decPart] = canonical.split(".")
+  const intFormatted = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ".")
+  return decPart !== undefined ? `${intFormatted},${decPart}` : intFormatted
+}
+
 /** Converte o rascunho digitado (aceita "1234,56", "1.234,56", "1234.56") para canônico. */
 const parseDraft = (raw: string): string => {
   const cleaned = raw.replace(/[^\d.,]/g, "")
@@ -68,13 +76,13 @@ export function CurrencyInput({ value, onChange, className, ...props }: Currency
         type="text"
         inputMode="decimal"
         className={cn(
-          "flex h-10 w-full rounded-md border border-input bg-background pl-10 pr-3 py-2 text-base ring-offset-background",
+          "flex h-10 max-md:h-12 w-full rounded-md border border-input bg-background pl-10 pr-3 py-2 text-base ring-offset-background",
           "file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground",
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
           "disabled:cursor-not-allowed disabled:opacity-50 md:text-sm",
           className,
         )}
-        value={focused ? draft : formatDisplay(value)}
+        value={focused ? formatDraft(draft) : formatDisplay(value)}
         onChange={handleChange}
         onFocus={(e) => {
           setFocused(true)

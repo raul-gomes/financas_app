@@ -1,20 +1,37 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { formatCurrency } from '@/lib/format';
 import { ContaRecorrente, ContaRecorrenteCreate, ContaRecorrenteUpdate } from '@/types/recurringAccount';
 import { ContaRecorrenteService } from '@/services/recurringAccountService';
 import { Button } from '@/components/ui/button';
 import { Plus, RefreshCw, Wallet, ToggleRight, AlertTriangle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { useErrorToast } from '@/hooks/queries/useErrorToast';
+import { useRecurringAccounts } from '@/hooks/queries/useLimitsQueries';
+import { invalidateRecurringData } from '@/hooks/queries/useRecurringQueries';
 import { AddRecurrentBillDialog } from '@/components/dialogs/AddRecurrentBillDialog';
 import { EditRecurrentBillDialog } from '@/components/dialogs/EditRecurrentBillDialog';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PageHeader } from '@/components/ui/page-header';
 import { StatCard } from '@/components/ui/stat-card';
-import { RecurringBillsTable, currentInstallment, isEndingSoon } from '@/components/recorrentes/RecurringBillsTable';
+import { RecurringBillsTable } from '@/components/recorrentes/RecurringBillsTable';
+import { SegmentedControl } from '@/components/ui/segmented-control';
+
+type Scope = 'all' | 'pf' | 'pj';
+
+const SCOPE_OPTIONS = [
+  { value: 'all', label: 'Ambos' },
+  { value: 'pf', label: 'PF' },
+  { value: 'pj', label: 'PJ' },
+] as const;
 
 const RecurrentBills = () => {
-  const [contas, setContas] = useState<ContaRecorrente[]>([]);
+  const queryClient = useQueryClient();
+  // PF/PJ filter: the list and the summary cards follow it
+  const [scope, setScope] = useState<Scope>('all');
+  const { data: contas = [], isError: loadFailed } = useRecurringAccounts(scope);
+  useErrorToast(loadFailed, 'Falha ao carregar contas recorrentes.');
   const [showAddDialog, setShowAddDialog] = useState(false);
   const [showEditDialog, setShowEditDialog] = useState(false);
   const [editingConta, setEditingConta] = useState<ContaRecorrente | null>(null);
@@ -23,19 +40,8 @@ const RecurrentBills = () => {
   const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null);
   const { toast } = useToast();
 
-  const loadContas = useCallback(async () => {
-    try {
-      const data = await ContaRecorrenteService.getAll();
-      setContas(data);
-    } catch (error) {
-      console.error('Erro ao carregar contas recorrentes:', error);
-      toast({ title: 'Erro', description: 'Falha ao carregar contas recorrentes.', variant: 'destructive' });
-    }
-  }, [toast]);
-
-  useEffect(() => {
-    loadContas();
-  }, [loadContas]);
+  // Every mutation refreshes the accounts and the transactions they generate or cancel
+  const loadContas = () => invalidateRecurringData(queryClient);
 
   const handleCreate = async (payload: ContaRecorrenteCreate) => {
     try {
@@ -104,21 +110,26 @@ const RecurrentBills = () => {
 
   const activeContas = contas.filter((c) => c.active);
   const monthlyTotal = activeContas.reduce((sum, c) => sum + c.amount, 0);
-  const endingCount = contas.filter(isEndingSoon).length;
+  const endingCount = contas.filter((c) => c.is_ending_soon).length;
 
   return (
     <div className="min-h-screen bg-gradient-subtle">
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <PageHeader
-          title="Recurring Accounts"
+          title="Contas Recorrentes"
           description="Gerencie suas despesas mensais fixas — cada conta gera 12 parcelas automaticamente"
+          hideTitleOnMobile
           action={
-            <Button onClick={() => setShowAddDialog(true)} className="bg-gradient-primary">
+            <Button onClick={() => setShowAddDialog(true)} className="bg-gradient-primary max-md:w-full">
               <Plus className="w-4 h-4 mr-2" />
               Nova Conta Recorrente
             </Button>
           }
         />
+
+        <div className="mb-6 md:max-w-xs">
+          <SegmentedControl aria-label="Tipo de conta" options={SCOPE_OPTIONS} value={scope} onChange={setScope} fill />
+        </div>
 
         {contas.length > 0 && (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
