@@ -88,3 +88,12 @@ a migration roda se houver chave em texto puro). Ela vive no EnvVault, nunca no 
 | --- | --- |
 | `git switch mvp && git pull` | Branch de trabalho atual (não existe `develop` ainda). |
 | `gh pr checks <número>` / `gh run view <id> --log-failed` | Ver o CI e por que falhou. |
+
+## brapi.dev (cotações da B3 da carteira)
+
+| Comando / passo | Quando usar |
+| --- | --- |
+| Guardar `BRAPI_TOKEN` no EnvVault (token em https://brapi.dev/dashboard) | Uma vez; o backend lê do ambiente (compose repassa `BRAPI_TOKEN` e `BRAPI_MAX_SYMBOLS`). Nunca em código, `.env` versionado ou chat. |
+| `uv run pytest -q tests/test_brapi_client.py` (em `app/backend`) | Testes do cliente sem rede (MockTransport). |
+| `envvault run -p financas_app -- uv run python -m app.scripts.brapi_check PETR4 VALE3` (em `app/backend`) | Conferir a integração com a API real: imprime preço, dia e nome de cada ticker. PETR4, VALE3, ITUB4 e MGLU3 respondem até sem token. |
+

@@ -103,6 +103,7 @@ financas_app/
 │   │   │       ├── extract_parsers.py          # Parsers de extrato bancário (CSV e OFX via defusedxml; UnsafeOfxError é um ValidationError)
 │   │   │       ├── limit_alert_service.py      # LimitAlertService: avalia limites (evaluate_limits só faz flush, _evaluate_credit_card), send_alert_emails; trigger_limit_evaluation (commit próprio e só então e-mails) e evaluate_all_users_current_month (disparos pós-commit/job)
 │   │   │       ├── email_service.py            # Envio de e-mails via Resend API (opt-in EMAIL_ALERTS_ENABLED; best-effort, nunca levanta)
+│   │   │       ├── brapi_client.py             # Cliente brapi.dev: GET /api/v2/stocks/quote (Bearer BRAPI_TOKEN), lotes pelo plano, 401/403/404/429 (Retry-After) e campos nulos
 │   │   │       ├── investment_service.py       # InvestmentService: carteira do usuário (overview, detalhe, histórico, lookup, ativos, movimentos, caixa, vencimentos) sobre o motor de valorização
 │   │   │       ├── investment_valuation.py     # Motor de valorização da carteira (puro): CDI/IPCA/prefixado, cotações B3/Tesouro, IR regressivo, vencimento, encerrado, caixa e dinheiro novo
 │   │   │       └── limit_alert_job.py          # Job periódico de avaliação de limites (run_evaluation_once, _job_loop, start/stop) — roda no lifespan
@@ -161,6 +162,7 @@ financas_app/
 │   │   │   ├── test_transactions_pagination.py # GET /transacoes/paginated: ordem estável (data desc, id desc), cursor, total, filtros, teto de página, isolamento
 │   │   │   ├── test_dashboard_sql_parity.py    # Agregações SQL do dashboard/overview x referência em Python (PF/PJ, 2 usuários) + teto de queries
 │   │   │   ├── test_overview.py                # Dashboard geral (/dashboard/overview): totais, progresso mês, cartão, status limites, parcelas, recorrentes, metas/compras só admin
+│   │   │   ├── test_brapi_client.py            # Cliente brapi com MockTransport: Bearer, lotes, nulos, ticker trocado, 404, 401/403, 429 com Retry-After (limitado), token fora dos erros
 │   │   │   ├── test_investment_service.py      # InvestmentService: ticker, CDI guardado, vencimento no caixa, caixa insuficiente, unidades/saldo/Tudo/encerrado, ajuste, histórico paginado, filtros, isolamento, data futura, lookup
 │   │   │   ├── test_investments_routes.py      # /investments: fluxo HTTP, caixa, payload inválido (422), 404, admin-only (403), isolamento e 401
 │   │   │   ├── test_shopping.py                # CRUD lista de compras + rollover (não-comprados p/ mês seguinte) + ordenação
@@ -175,6 +177,7 @@ financas_app/
 │   │   │
 │   │   ├── scripts/
 │   │   │   ├── __init__.py                      # Pacote de scripts utilitários
+│   │   │   ├── brapi_check.py                   # Conferência manual da brapi: `python -m app.scripts.brapi_check PETR4 VALE3` (token pelo EnvVault)
 │   │   │   └── seed.py                          # Dados fictícios de demonstração (destrutivo): `build_demo_data` (testável, determinístico) + CLI assíncrono; últimos 18 meses até hoje, recorrentes no group_id da conta
 │   │   │
 │   │   ├── Dockerfile                          # Build multi-stage: uv + Python 3.12 Alpine

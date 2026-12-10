@@ -29,6 +29,8 @@ services:
       SUPABASE_AUTH_URL: ${SUPABASE_AUTH_URL:?set in .env}
       SUPABASE_JWT_SECRET: ${SUPABASE_JWT_SECRET:?set in .env}
       ENVIRONMENT: production
+      BRAPI_TOKEN: ${BRAPI_TOKEN:-}
+      BRAPI_MAX_SYMBOLS: ${BRAPI_MAX_SYMBOLS:-1}
       PLUGGY_KEY_ENCRYPTION_KEYS: ${PLUGGY_KEY_ENCRYPTION_KEYS:?set in .env (see .env.example)}
       CORS_ORIGINS: ${CORS_ORIGINS:?set in .env}
     # Single-replica assumption: migrations run at start (see docs/comandos.md)

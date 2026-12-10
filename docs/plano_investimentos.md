@@ -34,7 +34,7 @@
 | CDI diário | Banco Central, SGS série 12 (`api.bcb.gov.br/dados/serie/bcdata.sgs.12/dados`) | não | Janela máxima de 10 anos por consulta. |
 | IPCA mensal | Banco Central, SGS série 433 | não | Pro rata nos dias úteis do mês corrente. |
 | Preço do Tesouro | Tesouro Transparente (CSV diário de preços e taxas do Tesouro Direto) | não | Confirmar o endereço atual na implementação. |
-| Cotação B3 | brapi.dev (`/api/quote/{ticker}`) | **sim** (token gratuito) | Plano gratuito: 15 mil consultas/mês, 1 ticker por consulta, ~30 min de atraso, histórico de 3 meses. |
+| Cotação B3 | brapi.dev `GET /api/v2/stocks/quote?symbols=` (cliente `app/services/brapi_client.py`) | **sim** (`BRAPI_TOKEN`, header `Authorization: Bearer`) | Plano gratuito (conferido em 2026-12-09 no `llms.txt`): **1.000 consultas/mês**, **1 ticker por consulta** (`BRAPI_MAX_SYMBOLS`), dados a cada 30 min. Uma consulta por ticker por dia ⇒ até ~30 tickers no gratuito. 401/403 param a rotina; 404 = sem cotação; 429 espera `Retry-After` (até 60 s) e tenta uma vez. |
 
 O token da brapi (`BRAPI_TOKEN`) vai no **EnvVault**, criado pelo Raul; nunca em código, `.env` versionado ou log.
 

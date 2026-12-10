@@ -44,6 +44,10 @@ class Config:
     # Validated at startup by `app.core.crypto.validate_encryption_keys`.
     PLUGGY_KEY_ENCRYPTION_KEYS = os.getenv("PLUGGY_KEY_ENCRYPTION_KEYS")
     # Notificações de limite (e-mail via Resend)
+    # brapi.dev (B3 quotes for the investments job). Token from the EnvVault, never in code.
+    BRAPI_TOKEN = os.getenv("BRAPI_TOKEN", "")
+    # Tickers per call allowed by the brapi plan (free plan: 1).
+    BRAPI_MAX_SYMBOLS = int(os.getenv("BRAPI_MAX_SYMBOLS", "1"))
     EMAIL_ALERTS_ENABLED = os.getenv("EMAIL_ALERTS_ENABLED", "false").lower() == "true"
     RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
     EMAIL_FROM = os.getenv("EMAIL_FROM", "Placo <onboarding@resend.dev>")
