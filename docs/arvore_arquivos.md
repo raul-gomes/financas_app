@@ -151,7 +151,7 @@ financas_app/
 │   │   │   ├── test_transactions_search.py     # GET /transacoes/paginated: busca por valor pt-BR (exato) e por nome do banco do usuário, OR com texto, total, isolamento entre usuários
 │   │   │   ├── test_br_number.py               # parse_br_amount: formas aceitas (120, 120,50, 1.234,56, R$) e texto ignorado
 │   │   │   ├── test_transaction_service.py     # TransactionService: nada comitado antes do UoW, rollback desfaz categoria auto-criada, limites avaliados após commit, isolamento entre usuários
-│   │   │   ├── test_transactions_suggestions.py # GET /transacoes/sugestoes: última categoria/forma por descrição, tipo e PF/PJ, sem parcelas, limite, isolamento
+│   │   │   ├── test_transactions_suggestions.py # GET /transacoes/sugestoes: última categoria/forma por descrição, sem acento, tipo e PF/PJ, sem parcelas, limite, isolamento
 │   │   │   ├── test_transactions_pagination.py # GET /transacoes/paginated: ordem estável (data desc, id desc), cursor, total, filtros, teto de página, isolamento
 │   │   │   ├── test_dashboard_sql_parity.py    # Agregações SQL do dashboard/overview x referência em Python (PF/PJ, 2 usuários) + teto de queries
 │   │   │   ├── test_overview.py                # Dashboard geral (/dashboard/overview): totais, progresso mês, cartão, status limites, parcelas, recorrentes, metas/compras só admin

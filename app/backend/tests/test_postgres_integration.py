@@ -338,3 +338,25 @@ async def test_keyset_pages_follow_date_desc_id_desc_without_gaps_or_repeats(
         )
     ).all()
     assert seen == [(d, i) for d, i in expected]
+
+
+async def test_description_suggestions_ignore_accents_with_the_unaccent_extension(
+    pg_session: AsyncSession,
+):
+    """The migration enables unaccent, so "gas" finds "Gás" and "FARMÁ" finds "Farmacia"."""
+    await _user_uow(pg_session)
+    category = await _category(pg_session, 1)
+    pg_session.add_all(
+        [
+            _transaction(category, 1, description="Gás de cozinha"),
+            _transaction(category, 1, description="Farmacia"),
+        ]
+    )
+    await pg_session.commit()
+    repo = TransacaoRepository(pg_session)
+
+    gas = await repo.description_suggestions(1, "gas", "expense", "individual", 8)
+    farma = await repo.description_suggestions(1, "FARMÁ", "expense", "individual", 8)
+
+    assert [row.description for row in gas] == ["Gás de cozinha"]
+    assert [row.description for row in farma] == ["Farmacia"]

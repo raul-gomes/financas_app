@@ -414,7 +414,7 @@ class TransacaoRepository:
         self, user_id: int, text: str, type: str, entity_type: str, limit: int
     ) -> list[TransactionORM]:
         """Latest transaction of each distinct description (case and spaces ignored) containing
-        ``text``, for the given type and scope, most recent first.
+        ``text`` (accents ignored), for the given type and scope, most recent first.
 
         Installment rows are skipped: their descriptions carry the "parcela n/N" suffix.
         """
@@ -435,7 +435,10 @@ class TransacaoRepository:
                 TransactionORM.type == type,
                 TransactionORM.entity_type == entity_type,
                 TransactionORM.is_installment.is_(False),
-                TransactionORM.description.ilike(pattern, escape=LIKE_ESCAPE),
+                # Accents are ignored on both sides (PostgreSQL unaccent extension, migration a9b8c7d6e5f4)
+                func.unaccent(TransactionORM.description).ilike(
+                    func.unaccent(pattern), escape=LIKE_ESCAPE
+                ),
             )
             .subquery()
         )

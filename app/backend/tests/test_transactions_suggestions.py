@@ -91,6 +91,21 @@ async def test_suggestions_follow_the_type_and_scope_of_the_form(clients_ctrl):
 
 
 @pytest.mark.asyncio
+async def test_accents_are_ignored_in_the_text_and_the_descriptions(clients_ctrl):
+    clients_ctrl.switch(1)
+    await _add(clients_ctrl, "Gás de cozinha", 1)
+    await _add(clients_ctrl, "Gasolina", 2)
+    await _add(clients_ctrl, "Farmácia", 3)
+
+    assert [s["description"] for s in await _suggest(clients_ctrl, "gas")] == [
+        "Gasolina",
+        "Gás de cozinha",
+    ]
+    assert [s["description"] for s in await _suggest(clients_ctrl, "FARMÁ")] == ["Farmácia"]
+    assert [s["description"] for s in await _suggest(clients_ctrl, "farma")] == ["Farmácia"]
+
+
+@pytest.mark.asyncio
 async def test_installment_rows_are_not_suggested(clients_ctrl):
     clients_ctrl.switch(1)
     await _add(clients_ctrl, "Notebook", 1, total_installments=3, payment_method="credit")

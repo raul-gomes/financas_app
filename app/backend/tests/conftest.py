@@ -1,11 +1,13 @@
 import asyncio
 import os
+import unicodedata
 from datetime import UTC, datetime
 
 import pytest
 import pytest_asyncio
 from cryptography.fernet import Fernet
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 
@@ -32,6 +34,21 @@ engine = create_async_engine(
     poolclass=StaticPool,
     echo=False,
 )
+
+
+def _unaccent(value: str | None) -> str | None:
+    """SQLite stand-in for PostgreSQL's ``unaccent`` (strips combining marks)."""
+    if value is None:
+        return None
+    decomposed = unicodedata.normalize("NFKD", value)
+    return "".join(char for char in decomposed if not unicodedata.combining(char))
+
+
+@event.listens_for(engine.sync_engine, "connect")
+def _register_sqlite_functions(dbapi_connection, _record) -> None:
+    """Registers the PostgreSQL extension functions the repositories call."""
+    dbapi_connection.create_function("unaccent", 1, _unaccent, deterministic=True)
+
 
 TestSessionLocal = async_sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
 
