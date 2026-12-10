@@ -30,7 +30,29 @@ def test_app_refuses_to_start_without_a_valid_encryption_key(monkeypatch, enviro
     monkeypatch.setattr(Config, "PLUGGY_KEY_ENCRYPTION_KEYS", raw)
 
     with pytest.raises(RuntimeError, match=ENCRYPTION_KEYS_ENV):
-        create_app(environment=environment)
+        create_app(environment=environment, pluggy_enabled=True)
+
+
+@pytest.mark.parametrize("raw", [None, "", "not-a-fernet-key"])
+def test_app_starts_without_the_encryption_key_while_pluggy_is_disabled(monkeypatch, raw):
+    from app.main import create_app
+
+    monkeypatch.setattr(Config, "PLUGGY_KEY_ENCRYPTION_KEYS", raw)
+
+    application = create_app(environment="development", pluggy_enabled=False)
+
+    paths = set(application.openapi()["paths"])
+    assert not any(path.startswith("/pluggy") for path in paths)
+    assert "/settings/profile" in paths
+
+
+def test_pluggy_is_disabled_unless_the_flag_says_true():
+    from app.core.config import parse_flag
+
+    assert parse_flag(None) is False
+    assert parse_flag("") is False
+    assert parse_flag("TRUE") is True
+    assert parse_flag("1") is False
 
 
 def test_database_url_is_returned_when_present():

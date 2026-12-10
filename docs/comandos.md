@@ -17,7 +17,7 @@ comando? Atualize este arquivo no mesmo commit. Segredos ficam no EnvVault: use
 
 | Comando | Quando usar |
 | --- | --- |
-| `docker compose -f docker-compose-prod.yml up -d --build` | Subir a stack de produção. Exige no `.env`: `POSTGRES_*`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_AUTH_URL`, `SUPABASE_JWT_SECRET`, `PLUGGY_KEY_ENCRYPTION_KEYS`, `CORS_ORIGINS`, `DOMAIN`. Certificados em `infra/certbot/conf` (certbot, webroot `infra/certbot/www`) antes do primeiro `up`. |
+| `docker compose -f docker-compose-prod.yml up -d --build` | Subir a stack de produção. Exige no `.env`: `POSTGRES_*`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_AUTH_URL`, `SUPABASE_JWT_SECRET`, `CORS_ORIGINS`, `DOMAIN` (e `PLUGGY_KEY_ENCRYPTION_KEYS` só com `PLUGGY_ENABLED=true`). Certificados em `infra/certbot/conf` (certbot, webroot `infra/certbot/www`) antes do primeiro `up`. |
 | `docker compose -f docker-compose-prod.yml down` | Parar a stack de produção (volumes `postgres-data` e `backend-logs` continuam). |
 | `docker compose -f docker-compose-prod.yml logs -f backend` | Logs dos containers; arquivos do loguru ficam no volume `backend-logs` (`/app/logs`). |
 | `docker compose -f docker-compose-prod.yml ps` | Estado e saúde (healthcheck) de cada serviço. |
@@ -49,8 +49,12 @@ Observação: as migrations (`alembic upgrade head`) rodam no start do backend e
 
 ## Chave de cifra da chave Pluggy (`PLUGGY_KEY_ENCRYPTION_KEYS`)
 
+> **Pluggy desligada por padrão** (`PLUGGY_ENABLED=false`, decisão do dono em 2026-12-09): sem rotas `/pluggy`,
+> sem a seção "Meu Pluggy" em Configurações, sem salvar chave e **sem exigir** esta chave de cifra. Para religar,
+> ponha `PLUGGY_ENABLED=true` no `.env` (vale para o backend e o frontend) e a chave abaixo no EnvVault.
+
 A chave Pluggy de cada usuário fica cifrada (Fernet) em `users.pluggy_api_key`. A variável
-`PLUGGY_KEY_ENCRYPTION_KEYS` é obrigatória em dev e produção (o backend não sobe sem ela, nem
+`PLUGGY_KEY_ENCRYPTION_KEYS` é obrigatória quando `PLUGGY_ENABLED=true` (o backend não sobe sem ela, nem
 a migration roda se houver chave em texto puro). Ela vive no EnvVault, nunca no repositório.
 
 | Comando / passo | Quando usar |

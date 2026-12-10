@@ -267,6 +267,11 @@ Aplicado em: criação/edição de transação, extrato, Pluggy, contas recorren
 - Última parcela ajustada para fechar valor total
 
 ### 3.5 Segurança
+
+- **Pluggy desligada** (`PLUGGY_ENABLED`, padrão `false`, decisão do dono em 2026-12-09): as rotas `/pluggy` não são
+  registradas, salvar chave Pluggy em `PUT /settings/profile` devolve 400 ("Integração Pluggy desativada por enquanto";
+  remover a chave segue permitido), a seção "Meu Pluggy" some de Configurações e `PLUGGY_KEY_ENCRYPTION_KEYS` deixa de
+  ser obrigatória. Com `true`, tudo volta como antes.
 - Autenticação: JWT do Supabase (algoritmo/`aud`/`iss` verificados); o backend não guarda nem valida senha
 - Autorização: papel lido do banco (`users.role`), nunca do token nem do cliente; ver 3.6
 - `pluggy_api_key`: cifrada em repouso (`PLUGGY_KEY_ENCRYPTION_KEYS`, rotação por lista de chaves), decifrada só para chamar a Pluggy, nunca devolvida pela API nem registrada em logs

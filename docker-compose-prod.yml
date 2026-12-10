@@ -29,7 +29,9 @@ services:
       SUPABASE_AUTH_URL: ${SUPABASE_AUTH_URL:?set in .env}
       SUPABASE_JWT_SECRET: ${SUPABASE_JWT_SECRET:?set in .env}
       ENVIRONMENT: production
-      PLUGGY_KEY_ENCRYPTION_KEYS: ${PLUGGY_KEY_ENCRYPTION_KEYS:?set in .env (see .env.example)}
+      # Pluggy is off until the integration is finished; the encryption key is only required when on.
+      PLUGGY_ENABLED: ${PLUGGY_ENABLED:-false}
+      PLUGGY_KEY_ENCRYPTION_KEYS: ${PLUGGY_KEY_ENCRYPTION_KEYS:-}
       CORS_ORIGINS: ${CORS_ORIGINS:?set in .env}
     # Single-replica assumption: migrations run at start (see docs/comandos.md)
     command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
@@ -53,6 +55,7 @@ services:
         VITE_API_URL: /api
         VITE_SUPABASE_URL: ${SUPABASE_URL:?set in .env}
         VITE_SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:?set in .env}
+        VITE_PLUGGY_ENABLED: ${PLUGGY_ENABLED:-false}
     container_name: financas-web
     restart: unless-stopped
     expose:

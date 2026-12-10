@@ -3,6 +3,7 @@
 import pytest
 from sqlalchemy import func, select
 
+from app.core.config import Config
 from app.core.crypto import decrypt_secret
 from app.core.errors import NotFoundError, ValidationError
 from app.db.models.user_bank import UserBankORM
@@ -96,3 +97,18 @@ async def test_assign_random_banks_uses_only_the_users_bank_codes(make_uow, monk
 
     assert await service.assign_random_banks() == 3
     assert calls == [(["001", "341"], 1)]
+
+
+@pytest.mark.asyncio
+async def test_saving_a_pluggy_key_is_refused_while_pluggy_is_disabled(make_uow, monkeypatch):
+    monkeypatch.setattr(Config, "PLUGGY_ENABLED", False)
+    uow, user = await make_uow(1)
+    service = SettingsService(uow, user)
+
+    with pytest.raises(ValidationError, match="Pluggy"):
+        await service.update_profile(ProfileUpdate(pluggy_api_key=PLAIN_KEY))
+
+    # The name still changes, and removing a stored key needs no encryption.
+    assert (
+        await service.update_profile(ProfileUpdate(name="New", pluggy_api_key=""))
+    ).name == "New"
