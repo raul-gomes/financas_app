@@ -516,6 +516,16 @@ O `+` da barra de abas (`AppLayout`) não remonta mais a página: `onAddTransact
 mantendo mês, PF/PJ e filtros. O `main` não usa mais `overflow-x-clip` no mobile: nenhuma página pode ser mais larga que a tela (conteúdo largo rola dentro do próprio contêiner, ex.: tabelas do extrato bancário).
 O header desktop mostra, só para admin, os links **Recorrentes** e **Extrato bancário** (ícones até `lg`, ícone + texto a partir de `lg`).
 
+### 8.10b Calculadora da barra (`layout/Calculator.tsx`, `lib/calculator.ts`)
+
+Ícone de calculadora na navbar (desktop, popover alinhado à direita, com foco no teclado ao abrir) e na barra superior do
+mobile (folha de baixo via `ResponsiveModal`). Sem lib externa nem `eval` (decisão de 2026-12-10: as libs de calculadora
+para React estão abandonadas, exigem React 15/MUI ou trazem visual próprio). Regras: × e ÷ antes de + e −; `%` depois
+de + ou − é parte do total até ali (250 + 10% = 275), depois de × ou ÷ (ou sozinho) é fração (250 × 10% = 25); números
+em pt-BR; até 15 dígitos por número e 8 casas no resultado; ÷0 mostra "Erro". Teclado: números, `,`/`.`, `+ - * /`, `%`,
+Enter/`=`, Backspace e Delete (limpar); Esc fecha. "Copiar resultado" copia como aparece (1.234,56). O estado fica no
+botão, então a última conta continua lá ao reabrir (até recarregar a página).
+
 ### 8.12 Importação de extrato (`components/extract/`) e `lib/extractReview.ts`
 
 `pages/BankExtract.tsx` (antes ~1100 linhas) só orquestra: `ExtractUploadStep` (soltar/escolher arquivos), `ExtractReviewHeader`, `ExtractSummaryCards`, `ExtractDuplicatesSection`,
