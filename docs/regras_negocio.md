@@ -315,6 +315,34 @@ Descrevem lacunas; o código atual não decide por elas.
 
 ---
 
+### 3.9 Carteira de investimentos (valorização)
+
+Plano e decisões do dono em `docs/plano_investimentos.md`; motor em `app/services/investment_valuation.py`.
+
+- **CDB/LCI/LCA:** cada aporte rende do dia seguinte até o dia avaliado; resgate sai pelo valor do dia.
+  `% do CDI` = produto de `(1 + CDI_dia% × percentual%)` (BCB SGS 12); `Prefixado` = `(1 + taxa)^(dias úteis/252)`;
+  `IPCA +` = IPCA mensal (SGS 433) pro rata por dias corridos × taxa real em dias úteis. Dias úteis = dias com CDI
+  publicado (sem dado, estimados por dias corridos × 252/365). Sem índice, o valor fica no custo.
+- **B3 e Tesouro:** quantidade × última cotação até o dia (preço médio só com aportes); sem cotação, o último preço pago.
+- **IR estimado:** só renda fixa, tabela regressiva pelo prazo desde o primeiro aporte (22,5% até 180 dias, 20% até
+  360, 17,5% até 720, 15% acima); LCI/LCA isentas. Arredondamento de dinheiro: centavos, meio para cima.
+- **Vencimento:** passou a data, é lançado o resgate automático com o líquido estimado (CDB/LCI/LCA pelo índice;
+  Tesouro pela cotação) e o ativo **encerra**. Também encerra no resgate "Tudo" e quando a última unidade é vendida.
+  O vencimento só é lançado quando os dados de mercado **cobrem o período** (`market_covers`: CDI do primeiro aporte até
+  o vencimento, com folga de 7 dias; IPCA de todos os meses até o anterior ao vencimento; Tesouro com cotação até 7 dias antes).
+  Um ativo antigo cadastrado antes de a rotina buscar os índices fica aberto e a rotina o liquida com o rendimento certo.
+- **Caixa por instituição:** resgates entram; aportes "do caixa" saem; depósitos, retiradas e ajustes (o ajuste grava a
+  diferença para o saldo informado). **Dinheiro novo** = aportes de fora + depósitos − retiradas (ajuste não conta).
+- **Rotina de mercado** (`app/services/market_data_job.py`): roda **ao subir a API** (o PC de casa fica desligado à
+  noite), todo dia às **00:05** de São Paulo e, mais leve, depois de cada cadastro, aporte/resgate ou movimento de caixa.
+  CDI e IPCA (BCB) cobrem do primeiro movimento de qualquer usuário até hoje, buscando só o que falta (um ativo com data
+  antiga puxa os dias anteriores). Tesouro: CSV oficial, preço de **venda** (`PU Venda Manha`); guarda o último preço de
+  todos os títulos (catálogo) e o histórico dos títulos da carteira desde a compra. B3: lista da brapi (**sem token**)
+  vira o catálogo e dá o preço do pregão dos tickers da carteira (antes das 10h, o fechamento do pregão anterior); ticker
+  fora da lista usa a cotação com `BRAPI_TOKEN`, se houver. Depois lança os vencimentos de todos os usuários. Fonte fora do
+  ar: a falha é logada, as outras seguem e a tela mostra a última cotação com a data. Desligável com
+  `MARKET_DATA_JOB_ENABLED=false` (os testes desligam).
+
 ## 4. Fluxos de Dados Principais
 
 ```
@@ -357,6 +385,7 @@ Descrevem lacunas; o código atual não decide por elas.
 | **Extratos** | `POST /extracts/upload`, `POST /extracts/confirm` |
 | **Categorias** | CRUD `/categories`, `PUT /limits` (bulk) |
 | **Recorrentes** | CRUD `/recurring-accounts`, `POST /{id}/renew` |
+| **Investimentos** (admin) | `GET /investments/overview`, `GET /movements`, `GET /lookup`, `GET/PUT/DELETE /assets/{id}`, `POST /assets`, `POST /assets/{id}/movements`, `PATCH/DELETE /assets/{id}/movements/{mid}`, `POST /cash/movements` |
 | **Metas** | CRUD `/goals`, `PUT /{id}/complete|reactivate`, `GET /progress` |
 | **Compras** | CRUD `/shopping` (GET com rollover p/ meses anteriores) |
 | **Dashboard** | `GET /statement`, `/period-income`, `/expenses-by-category`, `/income-by-category`, `/category-options` |

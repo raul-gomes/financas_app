@@ -538,3 +538,57 @@ O `ExtratoDialog` (modal que duplicava essa lógica e não era montado em nenhum
 
 `PageHeader` ganhou `hideTitleOnMobile`: esconde ícone, título e descrição abaixo de `md` (a barra superior do app já mostra o título da página) e mantém a `action`; sem `action`, esconde o cabeçalho inteiro.
 Usado em `/investments`, `/configuracoes` e `/recorrentes`; `BankExtract` e `Limits` fazem o mesmo com `max-md:hidden` nos seus `h1`.
+
+### 8.13 Carteira de investimentos (`components/investments/`, `/investments`)
+
+Tela da carteira (plano em `docs/plano_investimentos.md`), sobre a API `/investments` (`services/investmentService.ts`,
+respostas validadas pelo Zod). Erro de regra do backend (ex.: "Caixa insuficiente em XP") chega como `InvestmentApiError`
+e aparece no toast com o texto do servidor; os demais erros mostram "Não foi possível …". Os testes da página e dos painéis
+usam o fake em memória `src/test/fakeInvestmentsApi.ts` (só testes).
+
+- `PortfolioChart` — gráfico de evolução em SVG com escalas do D3 calculadas no React (sem manipular o DOM), na
+  forma "ênfase" da skill dataviz: valor bruto em `chart-accent` (linha 2px + área a 10%), aportado em `chart-muted`
+  (linha 2px contínua; tracejado lê como projeção). Grade em hairline, marcadores de 8px com anel na cor da superfície,
+  "Ver como tabela" (fechamentos do mês) como gêmeo sem cor. Tokens `--chart-accent`/`--chart-muted` (claro
+  `#2378b8`/`#9aa5b5`, escuro `#5aa6dc`/`#5f6878`) validados com `validate_palette.js`: o `primary` da marca fica
+  perto demais do cinza (ΔE 7,6) para separar as duas séries. `viewBox` esticado com
+  `vector-effect: non-scaling-stroke`; rótulos dos eixos em HTML (não distorcem). Toque, mouse ou setas
+  escolhem o dia, lido na linha `role="status"` abaixo (padrão do `MonthlyBarsChart`).
+- **Layout (escolhido pelo dono em 2026-12-09, variação "A" do protótipo; as outras ficaram na branch
+  `prototype/investments-layout`), no mesmo desenho do `/financial` para as duas telas parecerem um app só:**
+  largura total, sem título (a barra de navegação já diz a tela) → faixa "Dados de exemplo" → `PortfolioFilters`
+  (instituições à esquerda, período onde fica o seletor de datas) → `ChartAnchors` (Métricas · Evolução · Por tipo ·
+  Meus investimentos) → grade `lg:grid-cols-5`: coluna 3/5 com `PortfolioKpiCards` e os cards de gráfico (título
+  `text-xl`, `p-6`), coluna 2/5 com o painel `bg-card rounded-lg shadow-card border` do histórico (fixo ao rolar no
+  desktop, `80vh` no celular).
+- `PortfolioKpiCards` — 4 cartões no estilo exato dos `PaymentKpiCards` (fundo `X/10`, valor `text-xl` bold com
+  `AnimatedNumber`, ícone `/70` à direita, carrossel com snap no celular, 4 colunas a partir de `md`): patrimônio
+  (aportado), renda fixa, renda variável, lucro/prejuízo (% e líquido estimado; tom pelo sinal).
+- `AllocationBars` — "Investido por tipo": barras horizontais de **uma cor** (`chart-accent`), maior primeiro, ponta
+  arredondada de 4px, valor e % na ponta; sem legenda (uma série). Grupos e % vêm do backend (`allocation`).
+- `AssetTabs` — abas Renda variável / Renda fixa com contagem; linhas (≥ 64px) com `BankLogo`, código ou nome, selo
+  do tipo, qtd · PM · cotação (B3/Tesouro) ou taxa · instituição, valor e ganho colorido; "Cotação de dd/mm" em `warning`.
+- `PortfolioFilters` — `ChipGroup` ("Todas" + instituições; `null` = todas) e `SegmentedControl` do período.
+- `AssetDetailModal`, `AssetFormModal`, `MovementFormModal` — sobre `ResponsiveModal`; instituição pelo `BankSelect`;
+  validação em `lib/investments.ts` (testada). O detalhe **fica aberto por baixo** do aporte/edição: fechar um modal
+  e abrir outro no mesmo clique devolve o foco à lista e o Radix fecha o novo como "clique fora".
+- `MovementHistoryPanel` — painel lateral no formato do Extrato Financeiro: dois cartões no topo, **Aportes**
+  (aportado no filtro) e **Caixa** (saldo atual, botão que abre o `CashModal`; decisão do dono em 2026-12-09), título
+  "Histórico de aportes" com o filtro Todos/Aportes/Resgates/Caixa e o botão "Novo", lista com o mesmo cartão das
+  transações para aportes (com a origem: caixa ou dinheiro novo), resgates, resgate no vencimento e movimentos do
+  caixa (linha de caixa abre o `CashModal`), "Carregar mais" por cursor.
+- `CashModal` — "Caixa": total e saldo banco a banco (`BankLogo`), ações Depositar / Retirar / Ajustar saldo; fica
+  aberto por baixo do `CashMovementModal` (mesmo motivo do detalhe do ativo).
+- `CashMovementModal` — depositar, retirar (até o caixa da instituição) ou ajustar (campo "Saldo correto"; o backend
+  grava a diferença); validação em `validateCashForm`.
+- **Resgatar tudo**: no `MovementFormModal` de resgate, o botão "Tudo" preenche toda a quantidade na cotação atual
+  (B3/Tesouro) ou o líquido estimado (CDB/LCI/LCA) e marca `redeem_all`: o ativo encerra e o valor vai para o caixa.
+  Digitar quantidade ou valor à mão volta a ser resgate parcial.
+- `MaturityAmountModal` — edita o valor do resgate automático do vencimento (o que de fato caiu na conta).
+- **Encerrados**: `AssetTabs` ganhou a terceira aba (vencidos e vendidos por completo) com "Encerrado em", aplicado,
+  devolvido, ganho realizado e IR; o `AssetDetailModal` de um encerrado mostra o resultado e esconde Aportar/Resgatar.
+- **Origem do aporte**: `MovementFormModal` e o primeiro aporte do `AssetFormModal` perguntam "De onde vem o
+  dinheiro?" (`SegmentedControl` Caixa (saldo) / Dinheiro novo; vem em Caixa quando há saldo na instituição).
+- `BalanceSummary` (`components/dashboards/BalanceSummary.tsx`) — cartões de entrada (`success`) e saída
+  (`destructive`) + faixa de saldo colorida pelo sinal, com rótulos por parâmetro. Extraído do `TransactionList`
+  (Entradas/Saídas/Balanço Mensal); reutilizável por outros painéis de entrada × saída.

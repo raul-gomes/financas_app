@@ -12,6 +12,13 @@ comando? Atualize este arquivo no mesmo commit. Segredos ficam no EnvVault: use
 | `docker compose logs -f backend` | Acompanhar o backend (troque por `frontend`, `nginx`, `db`). |
 | `docker compose down` | Parar tudo (o volume `postgres-data` continua). |
 | `docker exec financas-web sh -c "cd /app && npm run test"` | Testes do frontend dentro do container. |
+| `supabase start -x studio,vector,realtime,imgproxy,supavisor` | Subir o **Supabase local** (login do app; API em `:64321`, e-mails em `:64324`). O `/projeto financas_app` já faz isso (e para o Supabase dos outros projetos). Sem ele o login mostra "failed to fetch". Use a CLI 3.5 do Node 24. |
+| `supabase stop` | Parar o Supabase local (os dados ficam no volume `supabase_db_financas_app`). |
+| `http://127.0.0.1:8087` | Acessar o app quando `localhost:8087` der **400 "Request Header Or Cookie Too Large"** (cookies de outros projetos em `localhost` passam do limite do nginx; `127.0.0.1` tem cookies próprios). |
+
+Conta de teste **local** com papel `admin`: `admin.teste@placo.local`; a senha está em
+`.private/conta-teste-local.txt` (fora do git). Criada pela API admin do Supabase local e promovida com
+`update users set role = 'admin'` no banco do app (o papel só muda por promoção manual).
 
 ## Produção, backup e nginx
 
@@ -96,3 +103,20 @@ a migration roda se houver chave em texto puro). Ela vive no EnvVault, nunca no 
 | --- | --- |
 | `git switch mvp && git pull` | Branch de trabalho atual (não existe `develop` ainda). |
 | `gh pr checks <número>` / `gh run view <id> --log-failed` | Ver o CI e por que falhou. |
+
+## Rotina de mercado (investimentos)
+
+| Comando | Quando usar |
+| --- | --- |
+| `docker exec financas-api python -c "import asyncio; from app.services.market_data_job import run_market_update_once; print(asyncio.run(run_market_update_once()))"` | Rodar a rotina na hora (dev); na casa troque por `placo-casa-api`. Imprime o que foi gravado e quais fontes falharam. |
+| `docker logs financas-api 2>&1 \| grep job-mercado` | Ver as rodadas (ao subir a API, 00:05 e após gravações). |
+| `uv run pytest -q tests/test_market_sources.py tests/test_market_data_job.py` (em `app/backend`) | Testes sem rede (fontes falsas / MockTransport). |
+
+## brapi.dev (cotações da B3 da carteira)
+
+| Comando / passo | Quando usar |
+| --- | --- |
+| Guardar `BRAPI_TOKEN` no EnvVault (token em https://brapi.dev/dashboard) | **Opcional**: a rotina usa a lista sem token; o token só cobre ticker fora da lista. O backend lê do ambiente (compose repassa `BRAPI_TOKEN` e `BRAPI_MAX_SYMBOLS`). Nunca em código, `.env` versionado ou chat. |
+| `uv run pytest -q tests/test_brapi_client.py` (em `app/backend`) | Testes do cliente sem rede (MockTransport). |
+| `envvault run -p financas_app -- uv run python -m app.scripts.brapi_check PETR4 VALE3` (em `app/backend`) | Conferir a integração com a API real: imprime preço, dia e nome de cada ticker. PETR4, VALE3, ITUB4 e MGLU3 respondem até sem token. |
+

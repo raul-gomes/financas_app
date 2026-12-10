@@ -28,6 +28,7 @@ financas_app/
 │   │   │   │   │   ├── category.py             # CategoryORM (categorias) + SubcategoryORM (subcategorias) — 1:N
 │   │   │   │   │   ├── transaction.py          # TransactionORM (transacoes) — FKs para category, subcategory, recurring_account
 │   │   │   │   │   ├── recurring_account.py    # RecurringAccountORM (contas recorrentes) — parcelas mensais
+│   │   │   │   │   ├── investment.py           # Carteira: InvestmentAsset/Movement/CashMovement (usuário) e MarketQuote/IndexRate/MarketAsset (mercado), valores Numeric
 │   │   │   │   │   ├── shopping_item.py        # ShoppingItemORM (itens de compra)
 │   │   │   │   │   ├── user.py                 # UserORM (usuarios) — 1:N com user_banks; role ('admin'/'user') desde Etapa 9
 │   │   │   │   │   ├── user_bank.py            # UserBankORM (bancos do usuario)
@@ -42,6 +43,7 @@ financas_app/
 │   │   │   │   │   ├── limits.py               # LimitsRepository: leitura de limites e gastos do mês (a atualização em lote é do LimitsService)
 │   │   │   │   │   ├── recurring_account.py    # ContaRecorrenteRepository: CRUD + geração de parcelas + renovação; edição propaga PROPAGATED_FIELDS e o novo due_day às parcelas do mês corrente em diante (_update_future_transactions) (só flush)
 │   │   │   │   │   ├── goal.py                 # MetaRepository: CRUD metas + cálculo de progresso baseado em transações; excluir meta com lançamentos → ConflictError
+│   │   │   │   │   ├── investment.py           # InvestmentRepository: ativos, movimentos e caixa do usuário (sempre por user_id); cotações, índices e catálogo (públicos, só leitura)
 │   │   │   │   │   ├── shopping.py             # ShoppingRepository: CRUD lista de compras + migração de itens não marcados
 │   │   │   │   │   ├── settings.py             # SettingsRepository: perfil do usuário + gerenciamento de bancos (só flush)
 │   │   │   │   │   ├── limit_alert.py          # LimitAlertRepository: CRUD alertas de limite (create, list_for_user com notificações, mark read/read-all)
@@ -62,6 +64,7 @@ financas_app/
 │   │   │   │   ├── extract_routes.py           # /extracts — upload de extrato CSV/OFX (leitura em blocos, limite 10 MB) + confirmação; só HTTP, parsing/importação no ExtractService
 │   │   │   │   ├── settings_routes.py          # /settings — perfil + bancos + atribuição aleatória; só HTTP, regras no SettingsService
 │   │   │   │   ├── goals_routes.py             # /goals — CRUD metas + progresso (admin); só HTTP, regras no GoalService
+│   │   │   │   ├── investments_routes.py       # /investments — carteira (admin): overview, histórico, lookup, CRUD de ativos e movimentos, caixa; só HTTP, regras no InvestmentService
 │   │   │   │   ├── shopping_routes.py          # /shopping — CRUD lista de compras + migração (admin); só HTTP, regras no ShoppingService
 │   │   │   │   ├── pluggy_routes.py            # /pluggy — integração Open Finance (contas, sincronização, validar chave); só HTTP, regras no PluggySyncService
 │   │   │   │   ├── notifications_routes.py     # /notifications — listar alertas, marcar lido (1 ou todos); só HTTP, regras no NotificationService
@@ -78,6 +81,7 @@ financas_app/
 │   │   │   │   ├── extract.py                  # UploadResponse, ConfirmPayload/Response
 │   │   │   │   ├── settings.py                 # ProfileResponse/Update, BankResponse/Create
 │   │   │   │   ├── goals.py                    # MetaCreate/Update/Response/Progresso
+│   │   │   │   ├── investments.py              # Carteira: AssetCreate/Update, MovementCreate (redeem_all), CashMovementCreate, MaturityAmountUpdate e as respostas da tela (espelham o Zod do frontend)
 │   │   │   │   ├── shopping.py                 # ShoppingItemCreate/Update/Response
 │   │   │   │   └── notifications.py            # NotificationItem (severity/message computados por threshold 80/90/100), NotificationsResponse, MarkReadResponse, CategoryRiskResponse (projeção gasto atual + valor digitado)
 │   │   │   │
@@ -99,6 +103,11 @@ financas_app/
 │   │   │       ├── extract_parsers.py          # Parsers de extrato bancário (CSV e OFX via defusedxml; UnsafeOfxError é um ValidationError)
 │   │   │       ├── limit_alert_service.py      # LimitAlertService: avalia limites (evaluate_limits só faz flush, _evaluate_credit_card), send_alert_emails; trigger_limit_evaluation (commit próprio e só então e-mails) e evaluate_all_users_current_month (disparos pós-commit/job)
 │   │   │       ├── email_service.py            # Envio de e-mails via Resend API (opt-in EMAIL_ALERTS_ENABLED; best-effort, nunca levanta)
+│   │   │       ├── brapi_client.py             # Clientes brapi.dev: catálogo GET /api/quote/list (sem token) e cotação GET /api/v2/stocks/quote (Bearer BRAPI_TOKEN, lotes, 401/403/404/429, nulos)
+│   │   │       ├── market_sources.py           # Fontes públicas: BCB SGS (CDI 12, IPCA 433; janelas de 10 anos) e CSV do Tesouro Direto (PU de venda; símbolo família+ano)
+│   │   │       ├── market_data_job.py          # Rotina de mercado: ao subir, 00:05 e após gravações; índices, Tesouro, B3, vencimentos de todos (advisory lock)
+│   │   │       ├── investment_service.py       # InvestmentService: carteira do usuário (overview, detalhe, histórico, lookup, ativos, movimentos, caixa, vencimentos) sobre o motor de valorização
+│   │   │       ├── investment_valuation.py     # Motor de valorização da carteira (puro): CDI/IPCA/prefixado, cotações B3/Tesouro, IR regressivo, vencimento, encerrado, caixa e dinheiro novo
 │   │   │       └── limit_alert_job.py          # Job periódico de avaliação de limites (run_evaluation_once, _job_loop, start/stop) — roda no lifespan
 │   │   │
 │   │   ├── tests/                              # Suite de testes (pytest + pytest-asyncio)
@@ -139,6 +148,7 @@ financas_app/
 │   │   │   ├── test_category_service.py        # CategoryService: nada comitado antes do UoW, rollback desfaz, cache invalidado após commit, isolamento entre usuários, 409 em nome duplicado
 │   │   │   ├── test_limits_service.py          # LimitsService: bulk com item falhando isolado por savepoint (sem vazar texto), rollback, isolamento entre usuários, projeção do risk-check
 │   │   │   ├── test_goal_service.py            # GoalService: nada comitado antes do UoW, rollback desfaz a categoria "Metas", 409 em nome duplicado, isolamento entre usuários, concluir/reativar
+│   │   │   ├── test_investment_valuation.py    # Motor de valorização: fator CDI, prefixado (252), IPCA pro rata, preço médio e cotação, IR, vencimento (CDB e Tesouro), encerrado, caixa
 │   │   │   ├── test_shopping_service.py        # ShoppingService: nada comitado antes do UoW, rollback, isolamento entre usuários, completed_at ao marcar, rollover do mês
 │   │   │   ├── test_settings_service.py        # SettingsService: rollback, bancos isolados por usuário, chave Pluggy cifrada/removida, assign_random_banks só com os bancos do usuário
 │   │   │   ├── test_validation_findings.py # Regressões da validação PF/PJ de 2026-11-17: categoria por nome na natureza, renomear por natureza, meta com aporte 409, renovar só com can_renew, edição da recorrente propaga do mês corrente
@@ -155,6 +165,11 @@ financas_app/
 │   │   │   ├── test_transactions_pagination.py # GET /transacoes/paginated: ordem estável (data desc, id desc), cursor, total, filtros, teto de página, isolamento
 │   │   │   ├── test_dashboard_sql_parity.py    # Agregações SQL do dashboard/overview x referência em Python (PF/PJ, 2 usuários) + teto de queries
 │   │   │   ├── test_overview.py                # Dashboard geral (/dashboard/overview): totais, progresso mês, cartão, status limites, parcelas, recorrentes, metas/compras só admin
+│   │   │   ├── test_brapi_client.py            # Cliente brapi com MockTransport: Bearer, lotes, nulos, ticker trocado, 404, 401/403, 429 com Retry-After (limitado), token fora dos erros
+│   │   │   ├── test_investment_service.py      # InvestmentService: ticker, CDI guardado, vencimento no caixa, caixa insuficiente, unidades/saldo/Tudo/encerrado, ajuste, histórico paginado, filtros, isolamento, data futura, lookup
+│   │   │   ├── test_market_sources.py          # BCB (datas, janelas de 10 anos, 404 = vazio, erros) e CSV do Tesouro (PU de venda, símbolos, linhas ruins, layout)
+│   │   │   ├── test_market_data_job.py         # Rotina de mercado com fontes falsas: lacunas dos índices, Tesouro desde a compra, B3 pela lista/token, rodada leve, falha isolada, vencimentos
+│   │   │   ├── test_investments_routes.py      # /investments: fluxo HTTP, caixa, payload inválido (422), 404, admin-only (403), isolamento e 401
 │   │   │   ├── test_shopping.py                # CRUD lista de compras + rollover (não-comprados p/ mês seguinte) + ordenação
 │   │   │   ├── test_shopping_isolation.py      # Etapa 8: isolamento de itens de compra por usuário (list, update, delete)
 │   │   │   ├── test_schemas.py                 # Validação dos schemas Pydantic
@@ -167,6 +182,7 @@ financas_app/
 │   │   │
 │   │   ├── scripts/
 │   │   │   ├── __init__.py                      # Pacote de scripts utilitários
+│   │   │   ├── brapi_check.py                   # Conferência manual da brapi: `python -m app.scripts.brapi_check PETR4 VALE3` (token pelo EnvVault)
 │   │   │   └── seed.py                          # Dados fictícios de demonstração (destrutivo): `build_demo_data` (testável, determinístico) + CLI assíncrono; últimos 18 meses até hoje, recorrentes no group_id da conta
 │   │   │
 │   │   ├── Dockerfile                          # Build multi-stage: uv + Python 3.12 Alpine
@@ -219,6 +235,7 @@ financas_app/
 │       │   │   │   ├── PaymentKpiCards.test.tsx # Testes dos KPIs (totais, carrossel, detalhe por banco vindo do servidor, parcelas, estouro do limite)
 │       │   │   │   ├── FixedVariableCard.tsx    # Card Gastos Fixos vs Variáveis (extraído do FinancialDashboard)
 │       │   │   │   ├── FinancialMobile.tsx      # /financial abaixo de md: mês no topo, chips de seção, KPIs, gráfico de 6 meses, lançamentos por dia, categorias
+│       │   │   │   ├── BalanceSummary.tsx       # Cartões de entrada/saída + faixa de saldo, extraído do Extrato Financeiro (+ teste)
 │       │   │   │   ├── OverviewDashboard.tsx    # Dashboard geral da página inicial: indicadores, progresso mês, cartão (badge "Estourando" e tone 80/100), status limites, parcelas, recorrentes, metas/compras (admin); dados via useOverviewQuery (react-query)
 │       │   │   │   ├── OverviewDashboard.test.tsx # Testes do dashboard geral (render, refetch por entidade, cache ao voltar de filtro, esqueleto/erro, isAdmin, badge cartão estourando)
 │       │   │   │   ├── OverviewMobile.tsx       # Início no mobile (cards do mock): Ambos/PF/PJ, saldo do mês, progresso + cartão, perto do limite, a pagar, parcelas, metas/compras (admin) com "Ver tudo"
@@ -243,8 +260,22 @@ financas_app/
 │       │   │   │   ├── useExtractUpload.ts         # Envio dos arquivos e progresso
 │       │   │   │   └── useExtractConfirmation.ts   # Validação e importação por sessão ou de todas (invalida os dados de lançamentos)
 │       │   │   │
-│       │   │   ├── investments/                # Componentes de investimentos
-│       │   │   │   └── InvestmentTable.tsx       # Tabela de investimentos com CRUD (add/edit/delete)
+│       │   │   ├── investments/                # Carteira de investimentos (docs/plano_investimentos.md)
+│       │   │   │   ├── PortfolioChart.tsx        # Evolução: área do valor bruto x linha tracejada do aportado; toque/mouse/setas leem o dia (+ teste)
+│       │   │   │   ├── PortfolioKpiCards.tsx     # 4 cartões no estilo dos PaymentKpiCards: patrimônio (aplicado + caixa), renda fixa, renda variável, lucro/prejuízo
+│       │   │   │   ├── PortfolioFilters.tsx      # Linha de filtros da página: chips de instituição + período (1M/6M/1A/Tudo)
+│       │   │   │   ├── AllocationBars.tsx        # "Investido por tipo": barras horizontais de uma cor, maior primeiro, valor e % na ponta
+│       │   │   │   ├── AssetTabs.tsx             # "Meus investimentos": abas Renda variável/Renda fixa/Encerrados (resultado realizado), linhas com qtd/PM/cotação ou taxa; aviso "Cotação de dd/mm"
+│       │   │   │   ├── PortfolioPanels.test.tsx  # Testes de PortfolioKpiCards, AllocationBars, AssetTabs e PortfolioFilters
+│       │   │   │   ├── AssetDetailModal.tsx      # Detalhe do ativo: valores, movimentos, Aportar/Resgatar/Editar/Excluir
+│       │   │   │   ├── AssetFormModal.tsx        # Novo investimento (tipo, instituição, código/título ou indexador, primeiro aporte) e edição
+│       │   │   │   ├── MovementFormModal.tsx     # Aporte/resgate: quantidade x preço (B3/Tesouro) ou valor (CDB/LCI/LCA); aporte escolhe caixa ou dinheiro novo
+│       │   │   │   ├── CashModal.tsx             # Caixa: total, saldo banco a banco e ações Depositar/Retirar/Ajustar
+│       │   │   │   ├── CashMovementModal.tsx     # Depositar, retirar (até o caixa) ou ajustar o saldo do caixa de uma instituição
+│       │   │   │   ├── MaturityAmountModal.tsx   # Edita o valor do resgate automático do vencimento
+│       │   │   │   ├── CashAndClosed.test.tsx    # Testes da aba Encerrados, do CashModal e do CashMovementModal
+│       │   │   │   ├── MovementHistoryPanel.tsx  # Painel lateral no formato do Extrato Financeiro: cartões Aportes e Caixa (abre o CashModal) no topo, filtro Todos/Aportes/Resgates/Caixa, "Novo", lista e "Carregar mais" (+ teste)
+│       │   │   │   └── InvestmentTable.tsx       # LEGADO sem uso (modelo antigo `Investment`); remover junto com os diálogos antigos
 │       │   │   │
 │       │   │   ├── brand/                      # Marca
 │       │   │   │   ├── Logo.tsx                  # Logo Placo (marca "P" + barras, cores só por tokens; props size, showWordmark; aria-label)
@@ -321,7 +352,7 @@ financas_app/
 │       │   │   ├── Financial.tsx               # Página financeira: dashboard + transações + sidebar
 │       │   │   ├── Financial.test.tsx          # Testes da página (altura, queries por bloco, PF/PJ, geração de recorrentes antes dos dados, virada de mês, exclusão recarrega)
 │       │   │   ├── Settings.test.tsx           # Testes das Configurações (perfil/bancos em cache, remover banco, salvar nome, toast de erro)
-│       │   │   ├── Investments.tsx             # Página de investimentos (placeholder)
+│       │   │   ├── Investments.tsx             # Carteira (admin): filtro por instituição, KPIs, gráfico por período, alocação, abas de ativos, painel de histórico e modais, no mesmo desenho do /financial (layout "A" escolhido; variações na branch prototype/investments-layout); dados da API /investments (+ Investments.test.tsx)
 │       │   │   ├── Limits.tsx                  # Página de limites: tabs por role no desktop; chips (Categorias/Recorrentes/Metas/Compras) + PF/PJ segmentado no mobile
 │       │   │   ├── Limits.test.tsx             # Testes das abas por role (user: sem Metas/Compras)
 │       │   │   ├── RecurrentBills.tsx          # Página de contas recorrentes: filtro Ambos/PF/PJ, lista (react-query) + CRUD que invalida contas e lançamentos (+ RecurrentBills.test.tsx)
@@ -337,6 +368,7 @@ financas_app/
 │       │   ├── services/                       # Camada de chamadas à API
 │       │   │   ├── financialService.ts          # Transações, dashboard, categorias, limites (getLimits/saveLimits/getLimitsWithSpending)
 │       │   │   ├── overviewService.ts            # Dashboard geral (OverviewDashboard) — GET /dashboard/overview
+│       │   │   ├── investmentService.ts          # Carteira: API /investments (overview, histórico, ativo, CRUD de ativos e movimentos, caixa, lookup) com Zod; InvestmentApiError leva a mensagem de regra do backend (+ teste)
 │       │   │   ├── recurringAccountService.ts   # Contas recorrentes
 │       │   │   ├── goalsService.ts              # Metas financeiras; GoalDeleteRefusedError quando o servidor recusa excluir (409)
 │       │   │   ├── shoppingService.ts           # Lista de compras
@@ -349,6 +381,7 @@ financas_app/
 │       │   ├── schemas/                        # Schemas Zod do contrato da API (espelham app/backend/app/schemas/); fonte dos tipos de resposta
 │       │   │   ├── financial.ts                # Transações, extrato, rendimento anual, categorias, duplicatas, limites
 │       │   │   ├── overview.ts                 # OverviewResponse
+│       │   │   ├── investments.ts              # Carteira: overview (totais, série, instituições, ativos), detalhe com movimentos, lookup; tipos de ativo, indexadores, períodos
 │       │   │   ├── recurringAccount.ts         # ContaRecorrenteResponse, GenerateResponse
 │       │   │   ├── goals.ts                    # MetaResponse, MetaProgresso
 │       │   │   ├── shopping.ts                 # ShoppingItemResponse
@@ -359,6 +392,7 @@ financas_app/
 │       │   ├── types/                          # Tipos TypeScript (respostas da API derivadas dos schemas via z.infer; payloads de envio escritos à mão)
 │       │   │   ├── financial.ts                # Transaction, YearlyData, FinancialSummary, CategoryBreakdown, etc.
 │       │   │   ├── overview.ts                 # OverviewResponse + sub-tipos do dashboard geral
+│       │   │   ├── investments.ts              # PortfolioOverview, InvestmentAsset, InvestmentMovement; payloads AssetCreateInput/AssetUpdateInput/MovementInput
 │       │   │   ├── recurringAccount.ts         # ContaRecorrente, ContaRecorrenteCreate/Update
 │       │   │   ├── goals.ts                    # Meta, MetaCreate, MetaUpdate, MetaProgresso
 │       │   │   ├── shopping.ts                 # ShoppingItem, ShoppingItemCreate/Update
@@ -375,6 +409,7 @@ financas_app/
 │       │   │       ├── useTransactionQueries.ts # useTransactionsInfinite (cursor), useYearInvestments, useTransactionMutations, invalidateTransactionData (+ teste)
 │       │   │       ├── useFinancialQueries.ts   # Extrato do período, rendimento anual, categorias, useCategoryOptions (selects da importação), geração de recorrentes (admin)
 │       │   │       ├── useOverviewQuery.ts      # Overview do mês (GET /dashboard/overview)
+│       │   │       ├── useInvestmentQueries.ts  # usePortfolioOverview, useInvestmentAsset, useMovementHistory (infinite, cursor), useAssetLookup, useInvestmentMutations (invalida o domínio inteiro)
 │       │   │       ├── useLimitsQueries.ts      # Limites, gastos do mês, recorrentes, metas, compras + invalidateDomain
 │       │   │       ├── useRecurringQueries.ts   # invalidateRecurringData: atualiza as contas recorrentes e os lançamentos que elas geram/cancelam (+ teste)
 │       │   │       ├── useSettingsQueries.ts    # Perfil, bancos e useAddBank (compartilhados com o extrato)
@@ -392,6 +427,7 @@ financas_app/
 │       │   │
 │       │   ├── test/                            # Infra de testes frontend (Vitest + jsdom + RTL)
 │       │   │   ├── setup.ts                     # cleanup RTL + mocks matchMedia/ResizeObserver
+│       │   │   ├── fakeInvestmentsApi.ts        # Só testes: API de investimentos em memória e determinística (ex-mock da tela), usada pelos testes da carteira
 │       │   │   └── queryWrapper.tsx             # QueryClient de teste (retry off) + renderWithQuery/createQueryWrapper
 │       │   │
 │       │   └── lib/                            # Utilitários
@@ -408,11 +444,12 @@ financas_app/
 │       │   │       ├── calculator.ts               # Lógica pura da calculadora (sem eval): × ÷ antes de + −, % sobre o total (+/−) ou fração (×/÷), formato pt-BR (+ teste)
 │       │   │       ├── transactionLabels.ts        # Rótulos pt-BR de forma de pagamento, categoria automática e tipo (+ teste)
 │       │   │       ├── reportLoadError.ts          # reportLoadError(toast, "os bancos", erro): log + toast pt-BR para carga em segundo plano que falhou (+ teste)
+│       │   │       ├── investments.ts              # Carteira: rótulos, grupos, describeRate, parseDecimal e validação/payload dos formulários de ativo e movimento (+ teste)
 │       │       ├── format.test.ts              # Testes unitários da formatação (BRL/USD, datas, %)
 │       │       ├── format.escape.test.ts       # escapeHtml() para tooltips D3
 │       │       ├── supabase.ts                 # Cliente @supabase/supabase-js (VITE_SUPABASE_URL/ANON_KEY)
 │       │       ├── queryClient.ts              # createQueryClient(): defaults (stale 5 min, gc 30 min, retry 1) e log único de erros de query
-│       │       ├── queryKeys.ts                # Fábrica de chaves de cache (transactions, financial, overview, limits, recurring, goals, shopping, settings)
+│       │       ├── queryKeys.ts                # Fábrica de chaves de cache (transactions, financial, overview, limits, recurring, goals, shopping, investments, settings)
 │       │       ├── api.ts                      # apiFetch() — injeta Authorization: Bearer em chamadas /api/* + teste
 │       │       └── api.test.ts                 # Testes do apiFetch (header auth, base URL, headers)
 │       │

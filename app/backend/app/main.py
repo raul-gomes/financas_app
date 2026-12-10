@@ -13,6 +13,7 @@ from .routes.dashboard_routes import router as dashboard_router
 from .routes.export_routes import router as export_router
 from .routes.extract_routes import router as extract_router
 from .routes.goals_routes import router as goals_router
+from .routes.investments_routes import router as investments_router
 from .routes.limits_routes import router as limits_router
 from .routes.notifications_routes import router as notifications_router
 from .routes.pluggy_routes import router as pluggy_router
@@ -26,13 +27,21 @@ from .routes.transactions_routes import router as transactions_router
 async def lifespan(app: FastAPI):
     # Job periódico de avaliação de limites (avisa por e-mail se habilitado).
     from .services.limit_alert_job import start_limit_alert_job, stop_limit_alert_job
+    from .services.market_data_job import start_market_data_job, stop_market_data_job
 
     job_task = None
     try:
         job_task = await start_limit_alert_job()
     except RuntimeError as e:
         logger.warning(f"Job de limites não iniciado: {e}")
+    # Investments market data: catch-up at start (the home PC is off at midnight) + daily run.
+    market_task = None
+    try:
+        market_task = await start_market_data_job()
+    except RuntimeError as e:
+        logger.warning(f"Job de mercado não iniciado: {e}")
     yield
+    await stop_market_data_job(market_task)
     await stop_limit_alert_job(job_task)
 
 
@@ -87,6 +96,7 @@ def create_app(
         application.include_router(pluggy_router)
     application.include_router(export_router)
     application.include_router(notifications_router)
+    application.include_router(investments_router)
     return application
 
 

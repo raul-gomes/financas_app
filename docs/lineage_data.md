@@ -2,8 +2,8 @@
 
 > Documento de linhagem (lineage) dos dados: origem, transformações, armazenamento e consumo.
 >
-> **Última atualização:** 2026-11-15
-> **Head do Alembic:** `a9b8c7d6e5f4` (30 migrações)
+> **Última atualização:** 2026-12-10
+> **Head do Alembic:** `d7e8f9a0b1c2` (31 migrações)
 >
 > ⚠️ **Manutenção obrigatória**: qualquer alteração em models (`app/db/models/`), migrações
 > (`app/db/migrations/versions/`), repositories ou rotas que mude o fluxo de dados deve
@@ -180,6 +180,33 @@ Constraint única: `uq_limit_alerts_user_cat_month_threshold` `(user_id, categor
 
 ---
 
+### 2.9 Carteira de investimentos (`app/db/models/investment.py`; plano em `docs/plano_investimentos.md`)
+
+Dados do usuário (sempre filtrados por `user_id`, `ON DELETE CASCADE` com `users`):
+
+| Tabela | Conteúdo |
+| --- | --- |
+| `investment_assets` (`InvestmentAssetORM`) | posição: `kind` (cdb/lci/lca/tesouro/stock/fii/etf/bdr), `name`, `ticker` (código B3 ou título do Tesouro), `bank_code` (instituição), `indexer` (cdi/ipca/prefixed), `rate`, `maturity_date`, `currency` (BRL) |
+| `investment_movements` (`InvestmentMovementORM`) | aporte/resgate do ativo (`asset_id` CASCADE): `kind`, `source` (cash/external, aportes), `automatic` (resgate do vencimento lançado pela rotina), `closes` (resgate que encerrou: vencimento ou "Tudo"), `date`, `quantity`, `unit_price` (Numeric 20,8), `amount` (Numeric 18,2); índice `(user_id, date)` |
+| `investment_cash_movements` (`InvestmentCashMovementORM`) | caixa por instituição: `bank_code`, `kind` (deposit/withdrawal/adjustment), `date`, `delta` com sinal (o ajuste grava a diferença); índice `(user_id, bank_code)` |
+
+Dados públicos de mercado (sem `user_id`, gravados só pela rotina da meia-noite):
+
+| Tabela | Conteúdo |
+| --- | --- |
+| `market_quotes` (`MarketQuoteORM`) | fechamento diário: `source` (brapi/tesouro), `symbol`, `date`, `price`; único `(source, symbol, date)` |
+| `index_rates` (`IndexRateORM`) | `series` cdi (taxa diária %, SGS 12) ou ipca (mensal %, SGS 433, no 1º dia do mês), `date`, `value`; único `(series, date)` |
+| `market_assets` (`MarketAssetORM`) | catálogo do formulário: códigos B3 e títulos do Tesouro (`source`, `symbol`, `name`, `kind`, `maturity_date`, `last_price`); único `(source, symbol)` |
+
+**Quem escreve as tabelas de mercado:** só a rotina `market_data_job` (via `MarketDataRepository`, upsert idempotente).
+`index_rates` ← BCB SGS 12/433; `market_quotes` (tesouro) ← CSV do Tesouro Transparente (`PU Venda Manha`), só títulos
+da carteira desde a compra; `market_quotes` (brapi) ← `GET /api/quote/list` (sem token; dia = pregão em São Paulo) ou
+`/api/v2/stocks/quote` com token para ticker fora da lista; `market_assets` ← último preço de cada título do Tesouro e
+cada ação/unit/FII/ETF/BDR da lista. Símbolo do Tesouro = família + ano do vencimento (`IPCA2035`, `SELIC2029`).
+
+O caixa e o "dinheiro novo" não têm tabela própria: saem de `investment_movements` + `investment_cash_movements`
+(regras em `docs/regras_negocio.md` §3.9).
+
 ## 3. Fontes de Dados (entradas)
 
 ### 3.1 Pluggy API / Open Finance (`services/pluggy_service.py`)
@@ -229,6 +256,9 @@ Legenda: 📖 lê · ✏️ escreve · 🗑 delete
 
 | Rota | Método(s) | Repositório/Serviço | Lê | Escreve | Transformação |
 |---|---|---|---|---|---|
+| `/investments/overview` · `/investments/movements` · `/investments/assets/{id}` | GET | InvestmentService (leitor) → InvestmentRepository + `investment_valuation` | investment_assets, investment_movements, investment_cash_movements, market_quotes, index_rates, user_banks (nomes) | — | valorização no motor puro (CDI/IPCA/prefixado, cotação, IR), caixa por instituição, dinheiro novo, série diária (semanal acima de 190 dias), alocação por grupo; histórico une movimentos e caixa (cursor por posição) |
+| `/investments/assets` · `/assets/{id}/movements` · `/cash/movements` | POST, PUT, PATCH, DELETE | InvestmentService (UnitOfWork) → InvestmentRepository | as mesmas + market_assets (vencimento do título do Tesouro) | investment_assets, investment_movements (inclui o resgate automático do vencimento), investment_cash_movements | regras de caixa/unidades/saldo/encerrado; vencimentos liquidados a cada escrita |
+| `/investments/lookup` | GET | InvestmentService → InvestmentRepository.catalog_search | market_assets | — | códigos B3 ou títulos do Tesouro com preço |
 | `/transacoes` | POST, GET, GET/{id}, PUT, DELETE | TransactionService → TransacaoRepository (1 commit por request via UnitOfWork) | transacoes, categorias, subcategorias, limit_alerts* | transacoes (+cats/subs via T2, no mesmo commit), limit_alerts* (*disparo após o commit: `trigger_limit_evaluation` avalia limites e grava alertas) | T1, T2, T6 |
 | `/transacoes/paginated` | GET | TransactionService → TransacaoRepository.list_page | transacoes (+joins cats/subs) + user_banks (busca por nome do banco) | — | página por cursor (keyset `transaction_date desc, id desc`) + `total`; filtros período, PF/PJ, tipo, categoria e texto (`ILIKE` em descrição, categoria, subcategoria, forma de pagamento e nome do banco do usuário via `user_banks.bank_code`) e valor pt-BR (`amount` exato ao centavo) |
 | `/transacoes/check-duplicates` · `/resolve-duplicates` | POST | TransactionService → TransacaoRepository | transacoes | transacoes (🗑 em resolve) | T6 |
@@ -358,7 +388,8 @@ Cadeia linear (root → head):
 | 27 | `a2b3c4d5e6f7` | align_indexes_with_models | Renomeia `ix_contas_recorrentes_group_id`/`_id` e `ix_transacoes_conta_recorrente_id` para os nomes dos models; remove o duplicado `idx_transacoes_group`. Os índices compostos passaram a ser declarados nos models (`alembic check` zerado) |
 | 28 | `b3c4d5e6f7a8` | drop_users_password_hash | Remove `users.password_hash` (legado, nunca lido); o downgrade recria a coluna nullable (S8) |
 | 29 | `c5d6e7f8a9b0` | add_external_id_to_transacoes | `transacoes.external_id` (String 64) e `external_source` (String 16), ambos NULL; índice único parcial `uq_transacoes_user_external` em `(user_id, external_source, external_id)` onde `external_id IS NOT NULL` (dedupe do sync Pluggy) |
-| 30 | `a9b8c7d6e5f4` | enable_unaccent (**HEAD**) | Extensão `unaccent` do PostgreSQL (sem tabela nova): as sugestões de descrição (`GET /transacoes/sugestoes`) ignoram acentos. Nos testes SQLite, `tests/conftest.py` registra uma função `unaccent` equivalente |
+| 30 | `a9b8c7d6e5f4` | enable_unaccent | Extensão `unaccent` do PostgreSQL (sem tabela nova): as sugestões de descrição (`GET /transacoes/sugestoes`) ignoram acentos. Nos testes SQLite, `tests/conftest.py` registra uma função `unaccent` equivalente |
+| 31 | `d7e8f9a0b1c2` | create_investment_tables (**HEAD**) | `investment_assets`, `investment_movements`, `investment_cash_movements` (usuário) e `market_quotes`, `index_rates`, `market_assets` (mercado); valores em Numeric |
 
 ---
 

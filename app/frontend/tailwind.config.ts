@@ -73,7 +73,9 @@ export default {
 					9: 'hsl(var(--chart-9))',
 					10: 'hsl(var(--chart-10))',
 					11: 'hsl(var(--chart-11))',
-					12: 'hsl(var(--chart-12))'
+					12: 'hsl(var(--chart-12))',
+					accent: 'hsl(var(--chart-accent))',
+					muted: 'hsl(var(--chart-muted))'
 				},
 				popover: {
 					DEFAULT: 'hsl(var(--popover))',
