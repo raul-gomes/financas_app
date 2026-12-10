@@ -423,6 +423,7 @@ financas_app/
 │       └── index.html                          # HTML entry point
 │
 ├── infra/                                      # Infraestrutura
+│   ├── home/                                   # Instância de casa: compose.yml (stack placo-casa, porta 8090), nginx.conf.template (sem TLS), supabase/config.toml (projeto placo_casa, portas 653xx)
 │   └── nginx.conf                              # Reverse proxy: / → frontend, /api/ → backend (único exposed)
 │   ├── nginx.prod.conf.template                # Proxy de produção (80→443, TLS, CSP, HSTS; ${DOMAIN} via envsubst)
 │   └── snippets/                               # Trechos compartilhados (dev e prod)
@@ -431,7 +432,8 @@ financas_app/
 │
 ├── docker-compose-prod.yml                     # Stack de produção (db + backend + frontend + nginx TLS; sem segredos)
 ├── scripts/
-│   ├── backup-db.sh                            # pg_dump -Fc com retenção
+│   ├── backup-db.sh                            # pg_dump -Fc com retenção (DB_CONTAINER escolhe o container)
+│   ├── placo-casa.sh                           # Instância de casa: init/up/down/status/backup/admin/relink/update/install-cron (docs/instalacao_casa.md)
 │   └── restore-db.sh                           # Restauração com confirmação
 ├── docker-compose.yml                          # Orquestração: db + backend + frontend + nginx
 ├── .env.example                                # Variáveis de ambiente (POSTGRES_* + SUPABASE_*)
