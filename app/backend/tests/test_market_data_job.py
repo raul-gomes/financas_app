@@ -318,6 +318,11 @@ async def test_a_failing_source_is_reported_and_the_others_still_run(make_uow, a
 @pytest.mark.asyncio
 async def test_the_job_settles_matured_assets_of_every_user(make_uow, async_session):
     # Created while still running (today = 2026-09-01); it matures on 2026-10-01
+    async_session.add_all(
+        IndexRateORM(series="cdi", date=d, value=Decimal("0.05"))
+        for d in (date(2025, 10, 1), date(2026, 9, 30))
+    )
+    await async_session.commit()
     uow, user = await make_uow(2)
     await InvestmentService(uow, user, today=date(2026, 9, 1)).create_asset(
         AssetCreate.model_validate(cdb("2025-10-01", maturity="2026-10-01"))
@@ -341,3 +346,45 @@ async def test_the_job_settles_matured_assets_of_every_user(make_uow, async_sess
         )
         == 1
     )
+
+
+# ----- write trigger -------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_a_write_during_a_triggered_run_makes_it_run_again(monkeypatch):
+    import asyncio
+
+    from app.services import market_data_job as job
+
+    runs: list[bool] = []
+    release = asyncio.Event()
+
+    async def fake_run(*, force: bool = True, now=None):
+        runs.append(force)
+        if len(runs) == 1:
+            await release.wait()
+
+    monkeypatch.setattr(job.Config, "MARKET_DATA_JOB_ENABLED", True)
+    monkeypatch.setattr(job, "run_market_update_once", fake_run)
+
+    await job.trigger_market_update()
+    await asyncio.sleep(0)
+    await job.trigger_market_update()  # during the first run
+    await job.trigger_market_update()  # collapses into the same re-run
+    release.set()
+    await asyncio.gather(*job._triggered)
+
+    assert runs == [False, False]
+
+
+@pytest.mark.asyncio
+async def test_the_trigger_does_nothing_when_the_job_is_disabled(monkeypatch):
+    from app.services import market_data_job as job
+
+    async def fail(**kwargs):
+        raise AssertionError("must not run")
+
+    monkeypatch.setattr(job, "run_market_update_once", fail)
+    await job.trigger_market_update()
+    assert not job._triggered

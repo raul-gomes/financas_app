@@ -191,6 +191,55 @@ def test_maturity_redemption_is_the_net_value_on_the_maturity_date():
     assert maturity_redemption(already, market, as_of=date(2026, 1, 10)) is None
 
 
+def test_maturity_waits_until_the_market_data_covers_the_whole_period():
+    """A backdated asset registered before the job fetched its indexes is not settled at cost."""
+    cdb = asset(
+        "cdb",
+        [mov("contribution", date(2025, 6, 2), "1000")],
+        indexer="cdi",
+        rate=D("100"),
+        maturity_date=date(2026, 1, 5),
+    )
+    only_january = MarketData(quotes={}, cdi=CDI, ipca={})
+    assert maturity_redemption(cdb, only_january, as_of=date(2026, 1, 10)) is None
+    no_cdi = MarketData(quotes={}, cdi=[], ipca={})
+    assert maturity_redemption(cdb, no_cdi, as_of=date(2026, 1, 10)) is None
+    stale = MarketData(quotes={}, cdi=[(date(2025, 6, 2), D("0.05"))], ipca={})
+    assert maturity_redemption(cdb, stale, as_of=date(2026, 1, 10)) is None
+
+    ipca_cdb = asset(
+        "cdb",
+        [mov("contribution", date(2026, 1, 10), "1000")],
+        indexer="ipca",
+        rate=D("6"),
+        maturity_date=date(2026, 4, 10),
+    )
+    some_months = MarketData(quotes={}, cdi=[], ipca={"2026-01": D("0.4"), "2026-02": D("0.3")})
+    assert maturity_redemption(ipca_cdb, some_months, as_of=date(2026, 4, 20)) is None
+    up_to_march = MarketData(
+        quotes={}, cdi=[], ipca={"2026-01": D("0.4"), "2026-02": D("0.3"), "2026-03": D("0.2")}
+    )
+    assert maturity_redemption(ipca_cdb, up_to_march, as_of=date(2026, 4, 20)) is not None
+
+    prefixed = asset(
+        "cdb",
+        [mov("contribution", date(2025, 6, 2), "1000")],
+        indexer="prefixed",
+        rate=D("12"),
+        maturity_date=date(2026, 1, 5),
+    )
+    assert maturity_redemption(prefixed, no_cdi, as_of=date(2026, 1, 10)) is not None
+
+    tesouro = asset(
+        "tesouro",
+        [mov("contribution", date(2025, 5, 15), "4000", quantity="1", price="4000")],
+        ticker="IPCA2026",
+        maturity_date=date(2026, 5, 15),
+    )
+    old_quote = MarketData(quotes={"IPCA2026": [(date(2025, 5, 15), D("4000"))]}, cdi=[], ipca={})
+    assert maturity_redemption(tesouro, old_quote, as_of=date(2026, 5, 20)) is None
+
+
 def test_tesouro_maturity_sells_every_unit_at_the_last_price():
     market = MarketData(quotes={"IPCA2026": [(date(2026, 5, 15), D("4500"))]}, cdi=[], ipca={})
     tesouro = asset(

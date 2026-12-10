@@ -255,6 +255,8 @@ class MarketDataUpdater:
 # ----- scheduling --------------------------------------------------------------------------
 
 _triggered: set[asyncio.Task] = set()
+#: A write arrived while a triggered run was going: run once more when it ends.
+_rerun_requested = False
 
 
 async def run_market_update_once(
@@ -324,15 +326,26 @@ async def stop_market_data_job(task: asyncio.Task | None) -> None:
 
 
 async def _triggered_run() -> None:
-    try:
-        await run_market_update_once(force=False)
-    except Exception:  # background side effect of a write: logged, never raised to anyone
-        logger.opt(exception=True).error(f"{LOG} rodada após gravação falhou")
+    """Light runs until no write asked for another one meanwhile."""
+    global _rerun_requested
+    while True:
+        _rerun_requested = False
+        try:
+            await run_market_update_once(force=False)
+        except Exception:  # background side effect of a write: logged, never raised to anyone
+            logger.opt(exception=True).error(f"{LOG} rodada após gravação falhou")
+        if not _rerun_requested:
+            return
 
 
 async def trigger_market_update() -> None:
-    """After-commit callback of investment writes: a light run in background (one at a time)."""
-    if not Config.MARKET_DATA_JOB_ENABLED or _triggered:
+    """After-commit callback of investment writes: a light run in background, one at a time; a
+    write during a run makes it run again at the end (so its new ticker or date is covered)."""
+    global _rerun_requested
+    if not Config.MARKET_DATA_JOB_ENABLED:
+        return
+    if _triggered:
+        _rerun_requested = True
         return
     task = asyncio.get_running_loop().create_task(_triggered_run(), name="market-data-trigger")
     _triggered.add(task)

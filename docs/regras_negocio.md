@@ -328,6 +328,9 @@ Plano e decisões do dono em `docs/plano_investimentos.md`; motor em `app/servic
   360, 17,5% até 720, 15% acima); LCI/LCA isentas. Arredondamento de dinheiro: centavos, meio para cima.
 - **Vencimento:** passou a data, é lançado o resgate automático com o líquido estimado (CDB/LCI/LCA pelo índice;
   Tesouro pela cotação) e o ativo **encerra**. Também encerra no resgate "Tudo" e quando a última unidade é vendida.
+  O vencimento só é lançado quando os dados de mercado **cobrem o período** (`market_covers`: CDI do primeiro aporte até
+  o vencimento, com folga de 7 dias; IPCA de todos os meses até o anterior ao vencimento; Tesouro com cotação até 7 dias antes).
+  Um ativo antigo cadastrado antes de a rotina buscar os índices fica aberto e a rotina o liquida com o rendimento certo.
 - **Caixa por instituição:** resgates entram; aportes "do caixa" saem; depósitos, retiradas e ajustes (o ajuste grava a
   diferença para o saldo informado). **Dinheiro novo** = aportes de fora + depósitos − retiradas (ajuste não conta).
 - **Rotina de mercado** (`app/services/market_data_job.py`): roda **ao subir a API** (o PC de casa fica desligado à

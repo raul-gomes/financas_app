@@ -21,7 +21,7 @@ from __future__ import annotations
 from bisect import bisect_right
 from calendar import monthrange
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 CENT = Decimal("0.01")
@@ -32,6 +32,9 @@ BUSINESS_DAYS_PER_YEAR = Decimal("252")
 CALENDAR_DAYS_PER_YEAR = Decimal("365")
 #: Below this a position or cash counts as zero (rounding leftovers).
 EPSILON = Decimal("0.005")
+#: Gap allowed between the period ends and the nearest index/quote day (weekends, holidays,
+#: publication delay) before a maturity is considered covered by the market data.
+COVERAGE_TOLERANCE = timedelta(days=7)
 
 MARKET_KINDS = frozenset({"tesouro", "stock", "fii", "etf", "bdr"})
 INDEXED_KINDS = frozenset({"cdb", "lci", "lca"})
@@ -152,6 +155,14 @@ class MarketData:
             return None
         quote_day, price = rows[index - 1]
         return price, quote_day
+
+    def first_cdi_day(self) -> date | None:
+        """First stored CDI day."""
+        return self._cdi_days[0] if self._cdi_days else None
+
+    def has_ipca(self, year: int, month: int) -> bool:
+        """Whether the IPCA of the month is stored."""
+        return f"{year:04d}-{month:02d}" in self._ipca
 
     def last_cdi_day(self, day: date) -> date | None:
         """Last CDI publication day up to ``day``."""
@@ -287,6 +298,44 @@ def income_tax(asset: AssetData, gain: Decimal, day: date) -> Decimal:
     return money(gain * rate)
 
 
+def _months(start: date, end: date) -> list[tuple[int, int]]:
+    """(year, month) from the month of ``start`` to the month of ``end``, inclusive."""
+    months = []
+    year, month = start.year, start.month
+    while (year, month) <= (end.year, end.month):
+        months.append((year, month))
+        year, month = (year + 1, 1) if month == 12 else (year, month + 1)
+    return months
+
+
+def market_covers(asset: AssetData, market: MarketData, until: date) -> bool:
+    """Whether the stored indexes/quotes cover the asset from its first contribution to ``until``.
+
+    CDI: from the first contribution to ``until`` (within COVERAGE_TOLERANCE). IPCA: every month up
+    to the one before ``until`` (the current month is published later). Tesouro/B3: a quote within
+    the tolerance before ``until``. Prefixed needs nothing.
+    """
+    contributions = [m.date for m in asset.movements if m.kind == "contribution"]
+    if not contributions:
+        return True
+    first = min(contributions)
+    if asset.kind in MARKET_KINDS:
+        quote = market.price_on(asset.ticker, until)
+        return quote is not None and quote[1] >= until - COVERAGE_TOLERANCE
+    if asset.indexer == "cdi":
+        first_day, last_day = market.first_cdi_day(), market.last_cdi_day(until)
+        return (
+            first_day is not None
+            and last_day is not None
+            and first_day <= first + COVERAGE_TOLERANCE
+            and last_day >= until - COVERAGE_TOLERANCE
+        )
+    if asset.indexer == "ipca":
+        previous_month_end = until.replace(day=1) - timedelta(days=1)
+        return all(market.has_ipca(y, m) for y, m in _months(first, previous_month_end))
+    return True
+
+
 def maturity_redemption(
     asset: AssetData, market: MarketData, *, as_of: date
 ) -> SettledRedemption | None:
@@ -296,6 +345,8 @@ def maturity_redemption(
     if asset.maturity_date > as_of or closed_at(asset) is not None:
         return None
     maturity = asset.maturity_date
+    if not market_covers(asset, market, maturity):
+        return None  # the market data job settles it once the indexes/quotes arrive
     if asset.kind in INDEXED_KINDS:
         invested, gross = _indexed_value(asset, maturity, market)
     else:

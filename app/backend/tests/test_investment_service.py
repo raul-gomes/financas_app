@@ -52,6 +52,16 @@ def stock(
     )
 
 
+async def store_cdi(async_session, *days: date, rate: str = "0") -> None:
+    """CDI rows on the given days (0% keeps amounts at cost; the days make the period covered)."""
+    async_session.add_all(IndexRateORM(series="cdi", date=d, value=Decimal(rate)) for d in days)
+    await async_session.commit()
+
+
+#: CDI covering a CDB bought on 2025-10-01 that matures on 2026-10-01 (at 0%: no gain, no tax).
+MATURED_CDB_CDI = (date(2025, 10, 1), date(2026, 9, 30))
+
+
 async def service_for(make_uow, user_id: int = 1) -> InvestmentService:
     uow, user = await make_uow(user_id)
     return InvestmentService(uow, user, today=TODAY)
@@ -91,7 +101,8 @@ async def test_cdb_grows_with_the_stored_cdi(make_uow, async_session):
 
 
 @pytest.mark.asyncio
-async def test_matured_cdb_is_settled_into_the_cash_and_closed(make_uow):
+async def test_matured_cdb_is_settled_into_the_cash_and_closed(make_uow, async_session):
+    await store_cdi(async_session, *MATURED_CDB_CDI)
     service = await service_for(make_uow)
     created = await service.create_asset(cdb(maturity_date="2026-10-01", day="2025-10-01"))
 
@@ -100,13 +111,32 @@ async def test_matured_cdb_is_settled_into_the_cash_and_closed(make_uow):
     automatic = [m for m in created.movements if m.automatic]
     assert (
         automatic and automatic[0].amount == 1000.0
-    )  # no CDI stored: value stays at cost, no gain, no tax
+    )  # CDI at 0%: value stays at cost, no gain, no tax
 
     overview = await service.overview(None, "all")
     assert [a.id for a in overview.closed_assets] == [created.asset.id]
     assert overview.cash.total == 1000.0
     assert overview.totals.gross == 1000.0
     assert overview.totals.invested == 1000.0
+
+
+@pytest.mark.asyncio
+async def test_matured_cdb_waits_for_its_cdi_and_is_settled_once_it_arrives(
+    make_uow, async_session
+):
+    """Registered before the job fetched the CDI: not settled at cost; settled with the yield later."""
+    service = await service_for(make_uow)
+    created = await service.create_asset(cdb(maturity_date="2026-10-01", day="2025-10-01"))
+    assert created.asset.status != "closed"
+    assert not [m for m in created.movements if m.automatic]
+
+    await store_cdi(async_session, *MATURED_CDB_CDI, rate="0.05")
+    await service.settle_maturities()
+
+    detail = await service.asset_detail(created.asset.id)
+    assert detail.asset.status == "closed"
+    automatic = next(m for m in detail.movements if m.automatic)
+    assert automatic.amount > 1000.0
 
 
 @pytest.mark.asyncio
@@ -181,7 +211,8 @@ async def test_cash_withdrawal_and_adjustment(make_uow):
 
 
 @pytest.mark.asyncio
-async def test_maturity_amount_can_be_edited_but_not_other_movements(make_uow):
+async def test_maturity_amount_can_be_edited_but_not_other_movements(make_uow, async_session):
+    await store_cdi(async_session, *MATURED_CDB_CDI)
     service = await service_for(make_uow)
     created = await service.create_asset(cdb(maturity_date="2026-10-01", day="2025-10-01"))
     automatic = next(m for m in created.movements if m.automatic)
@@ -194,7 +225,8 @@ async def test_maturity_amount_can_be_edited_but_not_other_movements(make_uow):
 
 
 @pytest.mark.asyncio
-async def test_history_lists_every_line_with_totals_filters_and_pages(make_uow):
+async def test_history_lists_every_line_with_totals_filters_and_pages(make_uow, async_session):
+    await store_cdi(async_session, *MATURED_CDB_CDI)
     service = await service_for(make_uow)
     await service.create_asset(cdb(maturity_date="2026-10-01", day="2025-10-01"))
     await service.create_asset(stock())
