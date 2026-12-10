@@ -33,6 +33,15 @@ LIKE_ESCAPE = "\\"
 AMOUNT_MATCH_TOLERANCE = 0.005
 
 
+def _escape_like(text: str) -> str:
+    """Escapes LIKE wildcards so user text matches literally (use with ``escape=LIKE_ESCAPE``)."""
+    return (
+        text.replace(LIKE_ESCAPE, LIKE_ESCAPE * 2)
+        .replace("%", f"{LIKE_ESCAPE}%")
+        .replace("_", f"{LIKE_ESCAPE}_")
+    )
+
+
 class InvalidCursorError(ValueError):
     """Raised when a pagination cursor cannot be decoded."""
 
@@ -332,12 +341,7 @@ class TransacaoRepository:
         if filters.category_id is not None:
             stmt = stmt.where(TransactionORM.category_id == filters.category_id)
         if filters.search:
-            escaped = (
-                filters.search.replace(LIKE_ESCAPE, LIKE_ESCAPE * 2)
-                .replace("%", f"{LIKE_ESCAPE}%")
-                .replace("_", f"{LIKE_ESCAPE}_")
-            )
-            pattern = f"%{escaped}%"
+            pattern = f"%{_escape_like(filters.search)}%"
             matches = [
                 TransactionORM.description.ilike(pattern, escape=LIKE_ESCAPE),
                 TransactionORM.payment_method.ilike(pattern, escape=LIKE_ESCAPE),
@@ -405,6 +409,47 @@ class TransacaoRepository:
             TransactionCursor(items[-1].transaction_date, items[-1].id) if has_more else None
         )
         return TransactionPage(items=items, total=total, next_cursor=next_cursor)
+
+    async def description_suggestions(
+        self, user_id: int, text: str, type: str, entity_type: str, limit: int
+    ) -> list[TransactionORM]:
+        """Latest transaction of each distinct description (case and spaces ignored) containing
+        ``text`` (accents ignored), for the given type and scope, most recent first.
+
+        Installment rows are skipped: their descriptions carry the "parcela n/N" suffix.
+        """
+        pattern = f"%{_escape_like(text.strip())}%"
+        normalized = func.lower(func.trim(TransactionORM.description))
+        ranked = (
+            select(
+                TransactionORM.id.label("id"),
+                func.row_number()
+                .over(
+                    partition_by=normalized,
+                    order_by=(TransactionORM.transaction_date.desc(), TransactionORM.id.desc()),
+                )
+                .label("rank"),
+            )
+            .where(
+                TransactionORM.user_id == user_id,
+                TransactionORM.type == type,
+                TransactionORM.entity_type == entity_type,
+                TransactionORM.is_installment.is_(False),
+                # Accents are ignored on both sides (PostgreSQL unaccent extension, migration a9b8c7d6e5f4)
+                func.unaccent(TransactionORM.description).ilike(
+                    func.unaccent(pattern), escape=LIKE_ESCAPE
+                ),
+            )
+            .subquery()
+        )
+        stmt = (
+            select(TransactionORM)
+            .join(ranked, ranked.c.id == TransactionORM.id)
+            .where(ranked.c.rank == 1)
+            .order_by(TransactionORM.transaction_date.desc(), TransactionORM.id.desc())
+            .limit(limit)
+        )
+        return list((await self.db.execute(stmt)).unique().scalars().all())
 
     async def get_by_id(self, id: int, user_id: int) -> TransactionORM | None:
         stmt = select(TransactionORM).where(TransactionORM.id == id)

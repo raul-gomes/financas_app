@@ -45,6 +45,28 @@ export function useYearInvestments(year: number, entityType: string, enabled = t
   });
 }
 
+/** Shortest description text that asks the backend for suggestions (mirrors SUGGESTIONS_MIN_QUERY_LENGTH). */
+export const SUGGESTIONS_MIN_LENGTH = 2;
+
+/**
+ * Descriptions already used that contain `text` (for the form's type and PF/PJ scope).
+ * Idle while `enabled` is false or the text is shorter than SUGGESTIONS_MIN_LENGTH.
+ */
+export function useDescriptionSuggestions(
+  text: string,
+  type: Transaction['type'],
+  entityType: Transaction['entity_type'],
+  enabled = true,
+) {
+  const trimmed = text.trim();
+  return useQuery({
+    queryKey: queryKeys.transactions.descriptionSuggestions(trimmed.toLowerCase(), type, entityType),
+    queryFn: () => FinancialService.getDescriptionSuggestions(trimmed, type, entityType),
+    enabled: enabled && trimmed.length >= SUGGESTIONS_MIN_LENGTH,
+    staleTime: 60_000,
+  });
+}
+
 /**
  * Refreshes everything derived from the user's transactions: the list, dashboards, overview,
  * limit spending and goal progress (not the limits being edited). Call it after any transaction create/update/delete.

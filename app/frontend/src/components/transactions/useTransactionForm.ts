@@ -7,7 +7,7 @@ import type { UserBank } from '@/services/settingsService';
 import { NotificationService } from '@/services/notificationService';
 import { queryKeys } from '@/lib/queryKeys';
 import type { CategoryRiskResponse } from '@/types/notifications';
-import type { CategorySubcategories, Transaction } from '@/types/financial';
+import type { CategorySubcategories, DescriptionSuggestion, Transaction } from '@/types/financial';
 import {
   AUTO_CATEGORY_BY_TYPE,
   brToIso,
@@ -16,6 +16,7 @@ import {
   isKnownPaymentMethod,
   isoToBr,
   maskDateBR,
+  suggestionChoice,
   valuesFromTransaction,
   type TransactionFormValues,
 } from './transactionFormModel';
@@ -47,6 +48,8 @@ interface UseTransactionFormOptions {
   transaction?: Transaction;
   /** Project the category limit while typing (create only). */
   checkRisk?: boolean;
+  /** Suggest descriptions already used, copying their setup when picked (create only). */
+  suggestDescriptions?: boolean;
 }
 
 /**
@@ -54,7 +57,12 @@ interface UseTransactionFormOptions {
  * dialogs: values, typed date, installments, bank, category options (by scope and
  * type), "Outro" choices and the non-blocking limit risk.
  */
-export function useTransactionForm({ isOpen, transaction, checkRisk = false }: UseTransactionFormOptions) {
+export function useTransactionForm({
+  isOpen,
+  transaction,
+  checkRisk = false,
+  suggestDescriptions = false,
+}: UseTransactionFormOptions) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -179,8 +187,19 @@ export function useTransactionForm({ isOpen, transaction, checkRisk = false }: U
     setAddingNewBank(false);
   };
 
+  /** Picking a suggestion copies category, subcategory and payment method; amount and date stay. */
+  const applySuggestion = (suggestion: DescriptionSuggestion) => {
+    const choice = suggestionChoice(suggestion, categoryOptions);
+    setValues(choice.patch);
+    newCategory.set(choice.customCategory, choice.customCategory ? suggestion.category_name : '');
+    newSubcategory.set(choice.customSubcategory, choice.customSubcategory ? suggestion.subcategory_name : '');
+    newPaymentMethod.set(choice.customPaymentMethod, choice.customPaymentMethod ? suggestion.payment_method : '');
+  };
+
   return {
     values,
+    suggestDescriptions,
+    applySuggestion,
     setValues,
     setType,
     dateInput,

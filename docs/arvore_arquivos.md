@@ -53,7 +53,7 @@ financas_app/
 │   │   │   │       └── versions/               # 15 migrações (desde criar_tabelas até create limit_alerts)
 │   │   │   │
 │   │   │   ├── routes/                         # Rotas FastAPI (API REST)
-│   │   │   │   ├── transactions_routes.py      # /transacoes — CRUD, GET /paginated (cursor + total + filtros) e detecção/resolução de duplicatas; só HTTP, regras no TransactionService
+│   │   │   │   ├── transactions_routes.py      # /transacoes — CRUD, GET /paginated (cursor + total + filtros), GET /sugestoes (descrições já usadas) e detecção/resolução de duplicatas; só HTTP, regras no TransactionService
 │   │   │   │   ├── dependencies.py             # Providers FastAPI por domínio: get_*_service (unit of work, escrita) e get_*_reader/get_dashboard_service (leitura, sem commit) e parse_date (DD/MM/YYYY → ValidationError/400)
 │   │   │   │   ├── categories_routes.py        # /categories — CRUD categorias; só HTTP, regras no CategoryService
 │   │   │   │   ├── dashboard_routes.py         # /dashboard — extrato, overview, rendimento, gastos por categoria (só HTTP; usa DashboardService)
@@ -151,6 +151,7 @@ financas_app/
 │   │   │   ├── test_transactions_search.py     # GET /transacoes/paginated: busca por valor pt-BR (exato) e por nome do banco do usuário, OR com texto, total, isolamento entre usuários
 │   │   │   ├── test_br_number.py               # parse_br_amount: formas aceitas (120, 120,50, 1.234,56, R$) e texto ignorado
 │   │   │   ├── test_transaction_service.py     # TransactionService: nada comitado antes do UoW, rollback desfaz categoria auto-criada, limites avaliados após commit, isolamento entre usuários
+│   │   │   ├── test_transactions_suggestions.py # GET /transacoes/sugestoes: última categoria/forma por descrição, sem acento, tipo e PF/PJ, sem parcelas, limite, isolamento
 │   │   │   ├── test_transactions_pagination.py # GET /transacoes/paginated: ordem estável (data desc, id desc), cursor, total, filtros, teto de página, isolamento
 │   │   │   ├── test_dashboard_sql_parity.py    # Agregações SQL do dashboard/overview x referência em Python (PF/PJ, 2 usuários) + teto de queries
 │   │   │   ├── test_overview.py                # Dashboard geral (/dashboard/overview): totais, progresso mês, cartão, status limites, parcelas, recorrentes, metas/compras só admin
@@ -298,7 +299,8 @@ financas_app/
 │       │   │   │   ├── TransactionRowMobile.tsx   # Linha: ícone, descrição (2 linhas), categoria · pagamento, valor com sinal e cor
 │       │   │   │   ├── TransactionDetailSheet.tsx # Folha de detalhe com Editar/Excluir (confirma antes de excluir)
 │       │   │   │   └── transactionTone.ts         # Tokens de cor por tipo (income/expense/investment)
-│       │   │   │   ├── transactionFormModel.ts    # Valores do formulário, máscara de data, valores iniciais (vazio/da transação), valor da parcela — funções puras
+│       │   │   │   ├── DescriptionField.tsx       # Campo Descrição com lista de descrições já usadas (criar); escolher copia categoria, subcategoria e forma de pagamento
+│       │   │   │   ├── transactionFormModel.ts    # Valores do formulário, máscara de data, valores iniciais (vazio/da transação), valor da parcela, escolha de sugestão — funções puras
 │       │   │   │   ├── transactionFormModel.test.ts # Testes do modelo do formulário
 │       │   │   │   ├── useTransactionForm.ts      # Estado e carga de dados do formulário (categorias por PF/PJ e tipo, bancos, risco de limite) para criar e editar
 │       │   │   │   ├── TransactionFormFields.tsx  # Escolhe o layout: folha mobile ou diálogo desktop
