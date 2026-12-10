@@ -19,6 +19,7 @@ from app.db.repositories.transaction import (
     TransactionFilters,
 )
 from app.schemas.transaction import (
+    DescriptionSuggestion,
     DuplicateCheckResponse,
     DuplicateInfo,
     ResolveDuplicatesRequest,
@@ -120,6 +121,22 @@ class TransactionService:
             has_more=page.next_cursor is not None,
             next_cursor=page.next_cursor.encode() if page.next_cursor else None,
         )
+
+    async def description_suggestions(
+        self, text: str, type: str, entity_type: str, limit: int
+    ) -> list[DescriptionSuggestion]:
+        """Descriptions the user already used containing ``text``, each with the category,
+        subcategory and payment method of its latest transaction (the form copies them)."""
+        rows = await self.repo.description_suggestions(self.user.id, text, type, entity_type, limit)
+        return [
+            DescriptionSuggestion(
+                description=row.description.strip(),
+                category_name=row.category.name,
+                subcategory_name=row.subcategory.name,
+                payment_method=row.payment_method,
+            )
+            for row in rows
+        ]
 
     async def check_duplicates(
         self, items: list[SingleDuplicateCheckItem]

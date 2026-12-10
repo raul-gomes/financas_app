@@ -505,6 +505,11 @@ tipo em `SegmentedControl` (Saída/Entrada/Investimento), valor grande e central
 "Parcelado" como linha com switch e botão **Salvar** em largura total no rodapé. O Editar agora tem os mesmos campos mascarados do Add (valor com `CurrencyInput`, data `dd/mm/aaaa`) e os textos em português.
 Lógica pura e testada em `transactions/transactionFormModel.ts`.
 
+**Sugestões de descrição** (só no Add, `useTransactionForm({ suggestDescriptions: true })`): `transactions/DescriptionField.tsx` substitui o input de descrição nos dois layouts. Enquanto o
+usuário digita (debounce 250 ms, ≥ 2 letras) lista as descrições já usadas (`useDescriptionSuggestions` → `GET /transacoes/sugestoes`) com "Categoria › Subcategoria · Forma"; setas + Enter ou
+clique escolhem, Esc fecha só a lista. Escolher chama `form.applySuggestion`, que usa `suggestionChoice` (puro) para copiar categoria, subcategoria e forma de pagamento e marcar "Outra/Outro"
+quando o nome não está nas opções. O valor fica em branco para o usuário.
+
 ### 8.10 Layout: nova transação sem remontar a página e links de admin
 
 O `+` da barra de abas (`AppLayout`) não remonta mais a página: `onAddTransaction` só chama `queryClient.invalidateQueries()` e as telas em react-query atualizam sozinhas,

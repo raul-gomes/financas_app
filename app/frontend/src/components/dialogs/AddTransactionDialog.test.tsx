@@ -11,12 +11,14 @@ const mockAddTransaction = vi.fn();
 const mockAddBank = vi.fn();
 const mockSearchBrasilApi = vi.fn();
 const mockToast = vi.fn();
+const mockGetDescriptionSuggestions = vi.fn();
 
 vi.mock('@/services/financialService', () => ({
   FinancialService: {
     getCategorySubcategories: (...args: unknown[]) => mockGetCategorySubcategories(...args),
     checkDuplicates: (...args: unknown[]) => mockCheckDuplicates(...args),
     addTransaction: (...args: unknown[]) => mockAddTransaction(...args),
+    getDescriptionSuggestions: (...args: unknown[]) => mockGetDescriptionSuggestions(...args),
   },
 }));
 
@@ -74,6 +76,7 @@ beforeEach(() => {
   mockListBanks.mockResolvedValue([]);
   mockCheckDuplicates.mockResolvedValue({ results: [{ has_duplicate: false }] });
   mockAddTransaction.mockResolvedValue(undefined);
+  mockGetDescriptionSuggestions.mockResolvedValue([]);
 });
 
 async function renderAndFillBaseForm() {
@@ -300,5 +303,67 @@ describe('AddTransactionDialog', () => {
       expect.objectContaining({ title: 'Aviso', description: expect.stringContaining('duplicidade') }),
     );
     consoleError.mockRestore();
+  });
+
+  describe('sugestões de descrição', () => {
+    const gasolina = {
+      description: 'Gasolina',
+      category_name: 'Alimentacao',
+      subcategory_name: 'Supermercado',
+      payment_method: 'credit',
+    };
+
+    it('ao escolher uma descrição já usada, copia categoria, subcategoria e forma de pagamento e deixa o valor', async () => {
+      mockGetDescriptionSuggestions.mockResolvedValue([gasolina]);
+      renderWithQuery(<AddTransactionDialog isOpen onClose={vi.fn()} onAddTransaction={vi.fn()} />);
+      await screen.findByText('Selecione uma categoria');
+
+      fireEvent.change(screen.getByLabelText('Descrição *'), { target: { value: 'gaso' } });
+      const option = await screen.findByRole('option', { name: /Gasolina/ });
+      expect(mockGetDescriptionSuggestions).toHaveBeenCalledWith('gaso', 'expense', 'individual');
+      fireEvent.click(option);
+
+      expect((screen.getByLabelText('Descrição *') as HTMLInputElement).value).toBe('Gasolina');
+      expect(screen.queryByRole('listbox')).toBeNull();
+      expect(document.activeElement).toBe(screen.getByLabelText('Valor *'));
+
+      await fillAmount('150');
+      fireEvent.click(screen.getByText('Adicionar'));
+      await waitFor(() => expect(mockAddTransaction).toHaveBeenCalled());
+      expect(mockAddTransaction.mock.calls[0][0]).toMatchObject({
+        description: 'Gasolina',
+        category_id: 10,
+        subcategory_id: 20,
+        payment_method: 'credit',
+        amount: 150,
+      });
+    });
+
+    it('não pede sugestões com menos de 2 letras', async () => {
+      renderWithQuery(<AddTransactionDialog isOpen onClose={vi.fn()} onAddTransaction={vi.fn()} />);
+      await screen.findByText('Selecione uma categoria');
+
+      fireEvent.change(screen.getByLabelText('Descrição *'), { target: { value: 'g' } });
+      await new Promise((resolve) => setTimeout(resolve, 400));
+
+      expect(mockGetDescriptionSuggestions).not.toHaveBeenCalled();
+    });
+
+    it('navega pelo teclado e escolhe com Enter', async () => {
+      mockGetDescriptionSuggestions.mockResolvedValue([
+        { ...gasolina, description: 'Gasolina posto', payment_method: 'pix' },
+        gasolina,
+      ]);
+      renderWithQuery(<AddTransactionDialog isOpen onClose={vi.fn()} onAddTransaction={vi.fn()} />);
+      await screen.findByText('Selecione uma categoria');
+
+      const input = screen.getByLabelText('Descrição *');
+      fireEvent.change(input, { target: { value: 'gaso' } });
+      await screen.findByRole('listbox');
+      fireEvent.keyDown(input, { key: 'ArrowDown' });
+      fireEvent.keyDown(input, { key: 'Enter' });
+
+      expect((input as HTMLInputElement).value).toBe('Gasolina');
+    });
   });
 });

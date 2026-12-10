@@ -51,6 +51,13 @@ O **financas_app** é um sistema de gestão financeira pessoal/empresarial com:
 - **Busca (`search`, máx. 100 caracteres, sem diferenciar maiúsculas/minúsculas, `%` e `_` são literais):** um registro entra se o texto aparece na descrição, na forma de pagamento, no nome da categoria ou da subcategoria, **no nome de um banco que o próprio usuário cadastrou** (`user_banks.bank_name`, ligado pelo `bank_code` da transação), **ou** se o texto é um valor em pt-BR igual ao `amount` da transação (comparação exata, ao centavo)
 - **Valor digitado:** aceita `120`, `120,5`, `120,50`, `1.234,56`, `1.234` (= 1234) e prefixo `R$`; `120.50` (um ponto + 1–2 dígitos) vale como decimal. Texto que não é valor (`abc`, `1,234.56`, `120,555`, sinais) é ignorado para o valor e só vale como texto. A busca por valor e por banco nunca enxerga dados de outro usuário
 
+#### Sugestões de descrição (`GET /transacoes/sugestoes`)
+- Ao **criar** uma transação, o campo Descrição lista descrições que o usuário já usou (a partir de 2 letras, contendo o texto, sem diferenciar maiúsculas; `%` e `_` literais), **só do mesmo tipo e escopo PF/PJ** do formulário, mais recentes primeiro, até 8 (máx. 20)
+- Descrições iguais a menos de maiúsculas e espaços nas pontas viram uma sugestão só; cada sugestão traz a **categoria, a subcategoria e a forma de pagamento da transação mais recente** com aquela descrição
+- Ao escolher uma sugestão, o formulário copia descrição, categoria, subcategoria e forma de pagamento (decisão do dono, 2026-12-10). **Valor, data, tipo, PF/PJ e banco não são copiados**; o cursor vai para o Valor se ele estiver vazio. Nome que não está mais nas opções aparece como "Outra"/"Outro" com o texto
+- Parcelas ficam de fora (a descrição delas leva o sufixo "parcela n/N"). Editar uma transação não mostra sugestões
+- **Acentos não contam:** "gas" acha "Gás de cozinha" e "farma" acha "Farmácia" (extensão `unaccent`, migration `a9b8c7d6e5f4`). Descrições que só diferem no acento continuam sendo sugestões separadas
+
 #### Importação de Extrato (CSV/OFX)
 - **Upload:** Stateless, máx 10 MB, retorna preview com totais income/expense
 - **Parsers:** Auto-detecta delimitador CSV (; → tab → ,); fuzzy mapping colunas PT/EN; 6 formatos de data; valores BR (`1.234,56`); sinal negativo ⇒ expense
@@ -370,6 +377,7 @@ Descrevem lacunas; o código atual não decide por elas.
 | `d5e6f7a8b9c0` | Tabelas `users` + `user_banks` |
 | `e6f7a8b9c0d1` | `bank_code` em transacoes |
 | `c5d6e7f8a9b0` | `external_id`/`external_source` em transacoes (+ índice único parcial por usuário) |
+| `a9b8c7d6e5f4` | Extensão `unaccent` (sugestões de descrição sem diferenciar acentos) |
 | `f7a8b9c0d1e2` | `valor_alvo` em subcategorias + `shopping_items` |
 | `a1b2c3d4e5f7` | `pluggy_api_key` em users |
 | `b1c2d3e4f5f6` | `concluida`/`data_conclusao` em subcategorias/shopping |

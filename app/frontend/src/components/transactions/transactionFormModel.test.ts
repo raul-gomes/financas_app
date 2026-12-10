@@ -7,9 +7,10 @@ import {
   isKnownPaymentMethod,
   isoToBr,
   maskDateBR,
+  suggestionChoice,
   valuesFromTransaction,
 } from './transactionFormModel';
-import type { Transaction } from '@/types/financial';
+import type { CategorySubcategories, Transaction } from '@/types/financial';
 
 const TODAY = new Date(2026, 10, 14);
 
@@ -99,5 +100,35 @@ describe('payment methods and installments', () => {
     expect(installmentValue(true, '', '12')).toBeNull();
     expect(installmentValue(true, '1200', '0')).toBeNull();
     expect(installmentValue(true, '1200', null)).toBeNull();
+  });
+});
+
+describe('suggestionChoice', () => {
+  const options: CategorySubcategories = {
+    options: [{ id: 1, name: 'Transporte', type: 'expense', subcategories: [{ id: 10, name: 'Combustível' }] }],
+  };
+  const suggestion = {
+    description: 'Gasolina',
+    category_name: 'Transporte',
+    subcategory_name: 'Combustível',
+    payment_method: 'credit',
+  };
+
+  it('copies description, category, subcategory and payment method, never amount or date', () => {
+    const choice = suggestionChoice(suggestion, options);
+    expect(choice.patch).toEqual(suggestion);
+    expect(choice).toMatchObject({ customCategory: false, customSubcategory: false, customPaymentMethod: false });
+  });
+
+  it('marks names missing from the options as custom ("Outra"/"Outro")', () => {
+    const choice = suggestionChoice(
+      { ...suggestion, subcategory_name: 'Pedágio', payment_method: 'Vale-refeição' },
+      options,
+    );
+    expect(choice).toMatchObject({ customCategory: false, customSubcategory: true, customPaymentMethod: true });
+  });
+
+  it('treats everything as custom while the options are not loaded', () => {
+    expect(suggestionChoice(suggestion, null)).toMatchObject({ customCategory: true, customSubcategory: true });
   });
 });

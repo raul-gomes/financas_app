@@ -9,6 +9,7 @@ import { formatCurrency } from '@/lib/format';
 import { CategoryRiskBanner } from './CategoryRiskBanner';
 import { BankField, CategoryField, SubcategoryField } from './TransactionSelects';
 import { isKnownPaymentMethod } from './transactionFormModel';
+import { DescriptionField } from './DescriptionField';
 import type { TransactionForm } from './useTransactionForm';
 import type { Transaction } from '@/types/financial';
 
@@ -68,16 +69,7 @@ export function TransactionFieldsMobile({ form }: TransactionFieldsMobileProps) 
         />
       </div>
 
-      <div className="space-y-2">
-        <Label htmlFor="description">Descrição *</Label>
-        <Input
-          id="description"
-          placeholder="Ex.: Mercado"
-          value={values.description}
-          onChange={(e) => setValues({ description: e.target.value })}
-          required
-        />
-      </div>
+      <DescriptionField form={form} placeholder="Ex.: Mercado" />
 
       <div className="grid grid-cols-2 gap-3">
         <CategoryField form={form} />
