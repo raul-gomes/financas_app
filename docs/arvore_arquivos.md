@@ -255,7 +255,8 @@ financas_app/
 │   │   │               │   ├── AppLayout.test.tsx        # Testes: + não remonta a página e invalida o cache; links de admin no header desktop
 │   │   │               │   ├── MobileTabBar.tsx          # Barra de abas inferior (Início, Financeiro, +, Limites, Mais): ≥44px, safe-area, aria-current
 │   │   │               │   ├── MobileTabBar.test.tsx     # Testes da barra de abas
-│   │   │               │   ├── MobileTopBar.tsx          # Barra superior mobile (logo/título, slot de mês `MobileTopBarSlot`, sino)
+│   │   │               │   ├── Calculator.tsx            # Calculadora da barra: popover no desktop (ícone na navbar), folha no mobile; teclado, %, copiar, conta visível; mantém o último resultado (+ teste)
+│   │   │               │   ├── MobileTopBar.tsx          # Barra superior mobile (logo/título, slot de mês `MobileTopBarSlot`, calculadora, sino)
 │   │   │               │   ├── mobileTopBarContext.ts    # MobileTopBarSlotContext (nó do slot de mês)
 │   │   │               │   ├── MonthStepper.tsx          # Seletor de mês compacto (‹ nov 2026 ›) para o slot da barra superior; addMonths/YearMonth (+ teste)
 │   │   │               │   ├── navigation.ts             # Abas, grupo "Mais", títulos por rota, isTabActive/getRouteTitle
@@ -404,6 +405,7 @@ financas_app/
 │       │   │       ├── statementAggregates.ts      # Funções puras sobre os agregados do /dashboard/statement: gráfico diário (buildDailyData), total por forma de pagamento, itens por banco, parcelas (+ teste)
 │       │   │       ├── months.ts                   # YearMonth, addMonths, toYearMonth, SHORT_MONTHS (+ teste)
 │       │   │       ├── recentMonths.ts             # Janela dos últimos 6 meses a partir dos payloads anuais (+ teste)
+│       │   │       ├── calculator.ts               # Lógica pura da calculadora (sem eval): × ÷ antes de + −, % sobre o total (+/−) ou fração (×/÷), formato pt-BR (+ teste)
 │       │   │       ├── transactionLabels.ts        # Rótulos pt-BR de forma de pagamento, categoria automática e tipo (+ teste)
 │       │   │       ├── reportLoadError.ts          # reportLoadError(toast, "os bancos", erro): log + toast pt-BR para carga em segundo plano que falhou (+ teste)
 │       │       ├── format.test.ts              # Testes unitários da formatação (BRL/USD, datas, %)

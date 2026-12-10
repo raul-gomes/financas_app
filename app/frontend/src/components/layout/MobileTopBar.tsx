@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
 import { Logo } from '@/components/brand/Logo';
 import { NotificationBell } from '@/components/notifications/NotificationBell';
+import { CalculatorButton } from './Calculator';
 import { MobileTopBarSlotContext } from './mobileTopBarContext';
 
 /**
@@ -27,7 +28,7 @@ interface MobileTopBarProps {
 
 /**
  * Top bar for screens below `md`: logo or page title, a slot for the month
- * selector and the notifications bell. Sticky, with the device top inset.
+ * selector, the calculator and the notifications bell. Sticky, with the device top inset.
  */
 export function MobileTopBar({ title, slotRef, showBell = true }: MobileTopBarProps) {
   return (
@@ -41,6 +42,7 @@ export function MobileTopBar({ title, slotRef, showBell = true }: MobileTopBarPr
           <p className="min-w-0 truncate text-xl font-bold text-foreground">{title}</p>
         )}
         <div ref={slotRef} className="ml-auto flex items-center" />
+        <CalculatorButton compact />
         {showBell && <NotificationBell compact />}
       </div>
     </header>
