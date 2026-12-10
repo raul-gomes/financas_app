@@ -36,7 +36,7 @@ const MAX_DIGITS = 15;
 const RESULT_DECIMALS = 8;
 const OPERATORS: readonly string[] = ['+', '−', '×', '÷'];
 
-const isOperator = (item: Item | undefined): item is CalculatorOperator =>
+const isOperator = (item: unknown): item is CalculatorOperator =>
   typeof item === 'string' && OPERATORS.includes(item);
 
 const resultFormat = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: RESULT_DECIMALS });
