@@ -1,12 +1,10 @@
 /**
- * TEMPORARY typed mock of the investments API (docs/plano_investimentos.md, step 1: the owner
- * validates layout and data before the backend exists). It answers with the same shapes the
- * backend will (`schemas/investments.ts`) and keeps state in memory, so creating assets and
- * movements works on screen until the page is reloaded.
+ * TEST-ONLY in-memory fake of the investments API, used by the page and panel tests to drive
+ * the screens with stateful data in the same shapes the backend answers (`schemas/investments.ts`).
  *
- * The valuation here is a deterministic approximation (fixed CDI/IPCA, interpolated prices),
- * only to make the numbers move like real ones. The real rules (BCB, Tesouro, brapi, IR) live
- * in the backend. Delete this file when `investmentService` switches to the API.
+ * The valuation is a deterministic approximation (fixed CDI/IPCA, interpolated prices) so the
+ * numbers move like real ones; the real rules (BCB, Tesouro, brapi, IR) live in the backend and
+ * its tests. Production code never imports this file (`services/investmentService.ts` calls the API).
  */
 import { assetGroup, hasIndexer, isMarketKind } from '@/lib/investments';
 import type {

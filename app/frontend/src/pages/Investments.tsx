@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { FlaskConical, TrendingUp } from 'lucide-react';
+import { TrendingUp } from 'lucide-react';
 import { ChartAnchors } from '@/components/dashboards/ChartAnchors';
 import { AllocationBars } from '@/components/investments/AllocationBars';
 import { AssetDetailModal } from '@/components/investments/AssetDetailModal';
@@ -24,6 +24,7 @@ import {
   usePortfolioOverview,
 } from '@/hooks/queries/useInvestmentQueries';
 import { useToast } from '@/hooks/use-toast';
+import { InvestmentApiError } from '@/services/investmentService';
 import { formatDate } from '@/lib/format';
 import { CASH_KIND_LABELS, MOVEMENT_KIND_LABELS, cashOf } from '@/lib/investments';
 import type {
@@ -42,8 +43,8 @@ import type {
  * (the other prototype variants live on the branch prototype/investments-layout), laid out
  * like the financial page so both read as one app: filters and section shortcuts on top,
  * KPI cards and charts in the 3/5 column, the contribution history panel (contributed /
- * redeemed / net on top) in the 2/5 column. Data comes from the typed mock until the backend
- * exists (docs/plano_investimentos.md).
+ * redeemed / net on top) in the 2/5 column. Data comes from the /investments API
+ * (docs/plano_investimentos.md).
  */
 /** Section shortcuts, as on the financial page. */
 const ANCHORS = [
@@ -75,8 +76,11 @@ const Investments = () => {
   const selectedAsset = detail.data?.asset ?? null;
   const openNewAsset = () => setAssetForm({ open: true, editing: false });
 
-  function failed(action: string) {
-    toast({ title: 'Erro', description: `Não foi possível ${action}.`, variant: 'destructive' });
+  /** Error toast: the backend's rule message when it sent one, otherwise a generic text. */
+  function failed(action: string, error?: unknown) {
+    const description =
+      error instanceof InvestmentApiError && error.fromServer ? error.message : `Não foi possível ${action}.`;
+    toast({ title: 'Erro', description, variant: 'destructive' });
   }
 
   function createAsset(input: AssetCreateInput) {
@@ -85,7 +89,7 @@ const Investments = () => {
         setAssetForm({ open: false, editing: false });
         toast({ title: 'Investimento cadastrado' });
       },
-      onError: () => failed('cadastrar o investimento'),
+      onError: (error) => failed('cadastrar o investimento', error),
     });
   }
 
@@ -97,7 +101,7 @@ const Investments = () => {
           setAssetForm({ open: false, editing: false });
           toast({ title: 'Investimento atualizado' });
         },
-        onError: () => failed('editar o investimento'),
+        onError: (error) => failed('editar o investimento', error),
       },
     );
   }
@@ -111,7 +115,7 @@ const Investments = () => {
           setMovementKind(null);
           toast({ title: `${MOVEMENT_KIND_LABELS[input.kind]} registrado` });
         },
-        onError: () => failed('registrar o movimento'),
+        onError: (error) => failed('registrar o movimento', error),
       },
     );
   }
@@ -124,7 +128,7 @@ const Investments = () => {
         setSelectedId(null);
         toast({ title: 'Investimento excluído' });
       },
-      onError: () => failed('excluir o investimento'),
+      onError: (error) => failed('excluir o investimento', error),
     });
   }
 
@@ -134,7 +138,7 @@ const Investments = () => {
         setCashKind(null);
         toast({ title: `${CASH_KIND_LABELS[input.kind]}: caixa atualizado` });
       },
-      onError: () => failed('movimentar o caixa'),
+      onError: (error) => failed('movimentar o caixa', error),
     });
   }
 
@@ -147,7 +151,7 @@ const Investments = () => {
           setMaturityToEdit(null);
           toast({ title: 'Valor do vencimento atualizado' });
         },
-        onError: () => failed('editar o valor do vencimento'),
+        onError: (error) => failed('editar o valor do vencimento', error),
       },
     );
   }
@@ -161,7 +165,7 @@ const Investments = () => {
           setMovementToDelete(null);
           toast({ title: 'Movimento excluído' });
         },
-        onError: () => failed('excluir o movimento'),
+        onError: (error) => failed('excluir o movimento', error),
       },
     );
   }
@@ -169,11 +173,6 @@ const Investments = () => {
   return (
     <div className="min-h-screen bg-gradient-subtle">
       <main className="w-full space-y-6 px-4 py-8 sm:px-6 lg:px-8">
-        <p className="flex items-center gap-2 rounded-md border border-dashed border-warning/60 bg-warning/10 px-3 py-2 text-sm text-foreground">
-          <FlaskConical className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
-          Dados de exemplo para validar a tela: nada aqui é salvo no servidor e tudo volta ao recarregar.
-        </p>
-
         {overview.isLoading || !data ? (
           <p role="status" className="py-12 text-center text-sm text-muted-foreground">
             Carregando investimentos...
@@ -198,7 +197,7 @@ const Investments = () => {
                 <Card id="investimentos-ancora-evolucao" className="scroll-mt-20 border-none p-6 shadow-card">
                   <div className="mb-3">
                     <h2 className="text-xl font-semibold text-foreground">Evolução da carteira</h2>
-                    <p className="text-xs text-muted-foreground">Atualizado com o fechamento de {formatDate(data.as_of)}</p>
+                    <p className="text-xs text-muted-foreground">Calculado em {formatDate(data.as_of)} com as últimas cotações e índices publicados</p>
                   </div>
                   <PortfolioChart series={data.series} heightClassName="h-56 md:h-72" />
                 </Card>

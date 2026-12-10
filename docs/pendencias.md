@@ -42,7 +42,8 @@ consolidados no fim.
 Ambiente descartável (Postgres + seed de 18 meses), API cruzada com SQL em 8 meses × Ambos/PF/PJ (0 divergências) e 90 passos de escrita por natureza.
 - [x] FEITO: saída PJ por nome de categoria PF caía na categoria PF; renomear categoria conflitava com a outra natureza; excluir meta com aporte dava 500 (agora 409 com motivo na tela); "Renovar" ignorava `can_renew` na API; editar recorrente não mudava as parcelas (agora vale do mês corrente em diante).
 - [x] **Saldo do mês com duas regras**: DECIDIDO (2026-11-17) saídas = despesas + investimentos. FEITO: a Visão Geral (computador e celular) passou a usar `total_outflows` e o saldo entradas − saídas, como o Financeiro.
-- [ ] **Tela de Investimentos** é só "Em construção". EM ANDAMENTO (2026-12-09): carteira com renda fixa e B3, atualização automática à meia-noite e gráfico por instituição; plano fechado em `docs/plano_investimentos.md`. Os investimentos já entram nos totais e nas metas.
+- [x] **Tela de Investimentos** FEITO (2026-12-10): carteira com renda fixa (CDB/LCI/LCA/Tesouro) e B3, caixa por instituição, vencimento automático, rotina de mercado (ao subir, 00:05 e após gravações) e gráfico por instituição; plano em `docs/plano_investimentos.md`. Os lançamentos de investimento do Financeiro continuam separados da carteira (decisão do dono).
+- [ ] (baixa) Investimentos: histórico da B3 antes da primeira rodada após o cadastro (o gráfico usa o último preço pago até lá); dólar; juntar com o Financeiro (decisão do dono: depois).
 - [x] FEITO: filtro Ambos/PF/PJ na página Recorrentes do computador (lista e cards de resumo).
 - [x] FEITO: mudar o vencimento de uma recorrente move as parcelas do mês corrente em diante.
 

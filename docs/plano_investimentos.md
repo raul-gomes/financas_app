@@ -1,6 +1,6 @@
 # Plano — Carteira de investimentos (`/investments`)
 
-> **Criado em:** 2026-12-09 · **Status:** plano fechado com o dono, implementação começando pelo front (mock).
+> **Criado em:** 2026-12-09 · **Status:** v1 implementada (2026-12-10): tela sobre a API, backend, rotina de mercado.
 > **Objetivo:** cadastrar os investimentos uma vez (ativo, instituição, aportes e resgates) e ver o patrimônio
 > crescer sozinho, com uma rotina diária que atualiza cotações e índices. Visão geral = gráfico de evolução
 > com filtro por instituição.
@@ -97,6 +97,8 @@ Instituição nova: cria um `user_banks` do usuário (sem código Febraban quand
 2. Backend do contrato aprovado: models + migration, repositórios, serviços (avaliação com TDD), rotas.
 3. Clientes das fontes (BCB, Tesouro, brapi) e rotina da meia-noite.
 4. Trocar o mock pela API; docs vivas (`lineage_data`, `arvore_arquivos`, `regras_negocio`, `components`, `comandos`).
+
+Os quatro passos estão feitos (2026-12-10). O mock virou fake só de testes (`src/test/fakeInvestmentsApi.ts`).
 
 ## Caixa e encerramento: como os números se comportam
 

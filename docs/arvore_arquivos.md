@@ -351,7 +351,7 @@ financas_app/
 │       │   │   ├── Financial.tsx               # Página financeira: dashboard + transações + sidebar
 │       │   │   ├── Financial.test.tsx          # Testes da página (altura, queries por bloco, PF/PJ, geração de recorrentes antes dos dados, virada de mês, exclusão recarrega)
 │       │   │   ├── Settings.test.tsx           # Testes das Configurações (perfil/bancos em cache, remover banco, salvar nome, toast de erro)
-│       │   │   ├── Investments.tsx             # Carteira (admin): filtro por instituição, KPIs, gráfico por período, alocação, abas de ativos, painel de histórico e modais, no mesmo desenho do /financial (layout "A" escolhido; variações na branch prototype/investments-layout); por ora sobre o mock (+ Investments.test.tsx)
+│       │   │   ├── Investments.tsx             # Carteira (admin): filtro por instituição, KPIs, gráfico por período, alocação, abas de ativos, painel de histórico e modais, no mesmo desenho do /financial (layout "A" escolhido; variações na branch prototype/investments-layout); dados da API /investments (+ Investments.test.tsx)
 │       │   │   ├── Limits.tsx                  # Página de limites: tabs por role no desktop; chips (Categorias/Recorrentes/Metas/Compras) + PF/PJ segmentado no mobile
 │       │   │   ├── Limits.test.tsx             # Testes das abas por role (user: sem Metas/Compras)
 │       │   │   ├── RecurrentBills.tsx          # Página de contas recorrentes: filtro Ambos/PF/PJ, lista (react-query) + CRUD que invalida contas e lançamentos (+ RecurrentBills.test.tsx)
@@ -367,7 +367,7 @@ financas_app/
 │       │   ├── services/                       # Camada de chamadas à API
 │       │   │   ├── financialService.ts          # Transações, dashboard, categorias, limites (getLimits/saveLimits/getLimitsWithSpending)
 │       │   │   ├── overviewService.ts            # Dashboard geral (OverviewDashboard) — GET /dashboard/overview
-│       │   │   ├── investmentService.ts          # Carteira: overview, ativo, CRUD de ativos e movimentos, lookup. TEMPORÁRIO: responde pelo mock (lib/investmentsMock) já validado pelo Zod
+│       │   │   ├── investmentService.ts          # Carteira: API /investments (overview, histórico, ativo, CRUD de ativos e movimentos, caixa, lookup) com Zod; InvestmentApiError leva a mensagem de regra do backend (+ teste)
 │       │   │   ├── recurringAccountService.ts   # Contas recorrentes
 │       │   │   ├── goalsService.ts              # Metas financeiras; GoalDeleteRefusedError quando o servidor recusa excluir (409)
 │       │   │   ├── shoppingService.ts           # Lista de compras
@@ -426,6 +426,7 @@ financas_app/
 │       │   │
 │       │   ├── test/                            # Infra de testes frontend (Vitest + jsdom + RTL)
 │       │   │   ├── setup.ts                     # cleanup RTL + mocks matchMedia/ResizeObserver
+│       │   │   ├── fakeInvestmentsApi.ts        # Só testes: API de investimentos em memória e determinística (ex-mock da tela), usada pelos testes da carteira
 │       │   │   └── queryWrapper.tsx             # QueryClient de teste (retry off) + renderWithQuery/createQueryWrapper
 │       │   │
 │       │   └── lib/                            # Utilitários
@@ -442,7 +443,6 @@ financas_app/
 │       │   │       ├── transactionLabels.ts        # Rótulos pt-BR de forma de pagamento, categoria automática e tipo (+ teste)
 │       │   │       ├── reportLoadError.ts          # reportLoadError(toast, "os bancos", erro): log + toast pt-BR para carga em segundo plano que falhou (+ teste)
 │       │   │       ├── investments.ts              # Carteira: rótulos, grupos, describeRate, parseDecimal e validação/payload dos formulários de ativo e movimento (+ teste)
-│       │   │       ├── investmentsMock.ts          # TEMPORÁRIO: API de investimentos em memória e determinística (fechamento 08/12/2026) para validar a tela; apagar quando o backend existir (+ teste)
 │       │       ├── format.test.ts              # Testes unitários da formatação (BRL/USD, datas, %)
 │       │       ├── format.escape.test.ts       # escapeHtml() para tooltips D3
 │       │       ├── supabase.ts                 # Cliente @supabase/supabase-js (VITE_SUPABASE_URL/ANON_KEY)

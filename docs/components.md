@@ -531,8 +531,10 @@ Usado em `/investments`, `/configuracoes` e `/recorrentes`; `BankExtract` e `Lim
 
 ### 8.13 Carteira de investimentos (`components/investments/`, `/investments`)
 
-Tela da carteira (plano em `docs/plano_investimentos.md`). **Por ora sobre dados de exemplo**
-(`lib/investmentsMock.ts`, com faixa "Dados de exemplo" na página); o contrato Zod já é o do backend.
+Tela da carteira (plano em `docs/plano_investimentos.md`), sobre a API `/investments` (`services/investmentService.ts`,
+respostas validadas pelo Zod). Erro de regra do backend (ex.: "Caixa insuficiente em XP") chega como `InvestmentApiError`
+e aparece no toast com o texto do servidor; os demais erros mostram "Não foi possível …". Os testes da página e dos painéis
+usam o fake em memória `src/test/fakeInvestmentsApi.ts` (só testes).
 
 - `PortfolioChart` — gráfico de evolução em SVG com escalas do D3 calculadas no React (sem manipular o DOM), na
   forma "ênfase" da skill dataviz: valor bruto em `chart-accent` (linha 2px + área a 10%), aportado em `chart-muted`

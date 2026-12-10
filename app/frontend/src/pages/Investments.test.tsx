@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { renderWithQuery } from '@/test/queryWrapper';
-import { createInvestmentsMock, type InvestmentsMock } from '@/lib/investmentsMock';
+import { createInvestmentsMock, type InvestmentsMock } from '@/test/fakeInvestmentsApi';
 import Investments from './Investments';
 
 let mock: InvestmentsMock;
@@ -51,7 +51,7 @@ describe('Investments page', () => {
     expect(screen.getByRole('list', { name: 'Investido por tipo' })).toBeInTheDocument();
     expect(await screen.findByRole('list', { name: 'Histórico de aportes e resgates' })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: /Evolução da carteira/ })).toBeInTheDocument();
-    expect(screen.getByText(/Dados de exemplo/)).toBeInTheDocument();
+    expect(screen.queryByText(/Dados de exemplo/)).toBeNull();
     expect(screen.getByText(/Cotação de 05\/12\/2026/)).toBeInTheDocument();
   });
 

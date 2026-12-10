@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { renderWithQuery } from '@/test/queryWrapper';
-import { createInvestmentsMock, type InvestmentsMock } from '@/lib/investmentsMock';
+import { createInvestmentsMock, type InvestmentsMock } from '@/test/fakeInvestmentsApi';
 import { MovementHistoryPanel } from './MovementHistoryPanel';
 
 let mock: InvestmentsMock;
